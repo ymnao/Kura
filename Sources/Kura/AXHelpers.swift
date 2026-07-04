@@ -10,7 +10,7 @@ enum AXHelpers {
     /// を返した場合は `MenuBarLayoutScanner` 側で `.noStatusItems` に倒すため、対象アプリから
     /// silent に外れる (fold はブロックされない)。一方 per-item の `kAXPositionAttribute` で
     /// `cannotComplete` が出ると `.transientFailure` → `failedBundleIds` 入りで fold をブロックする。
-    /// 0.5-1.0s 帯のアプリで両者が起きうるため、実機計測 (foldTiming NSLog) で支障が出たら戻す。
+    /// 0.5-1.0s 帯のアプリで両者が起きうるため、実機計測 (foldTiming ログ) で支障が出たら戻す。
     static let messagingTimeout: Float = 0.5
 
     /// 属性値を取り出す（生 CFTypeRef）。

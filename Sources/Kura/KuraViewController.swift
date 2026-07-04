@@ -383,7 +383,7 @@ extension KuraViewController {
 
     @objc private func menuItemActivated(_ sender: NSMenuItem) {
         guard let item = sender.representedObject as? MenuBarItem else { return }
-        NSLog("[Kura] menu activate: %@", item.title)
+        Log.ui.info("menu activate: \(item.title, privacy: .private)")
         onItemActivated?()
         MenuBarDispatcher.press(item)
     }
@@ -399,7 +399,7 @@ extension KuraViewController {
         let node = appNodes.remove(at: oldIndex)
         appNodes.insert(node, at: newIndex)
         let newOrder = appNodes.map { $0.app.bundleIdentifier }
-        NSLog("[Kura] reorder applied %d→%d", oldIndex, newIndex)
+        Log.ui.info("reorder applied \(oldIndex)→\(newIndex)")
         onReorder?(newOrder)
     }
 }
@@ -777,7 +777,7 @@ final class IconGridView: NSView {
         let clamped = max(0, min(adjusted, icons.count - 1))
         guard clamped != oldIndex else { return false }
         moveIcon(from: oldIndex, to: clamped)
-        NSLog("[Kura] dnd reorder %@ %d→%d", bundleId, oldIndex, clamped)
+        Log.ui.info("dnd reorder \(bundleId, privacy: .public) \(oldIndex)→\(clamped)")
         onReorder?(oldIndex, clamped)
         return true
     }

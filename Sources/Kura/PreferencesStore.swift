@@ -118,9 +118,7 @@ enum PreferencesStore {
                 }
                 NotificationCenter.default.post(name: .kuraPreferencesDidChange, object: nil)
             } catch {
-                NSLog("[Kura] PreferencesStore.launchAtLogin set(%@) failed: %@",
-                      newValue ? "true" : "false",
-                      String(describing: error))
+                Log.app.error("launchAtLogin set(\(newValue)) failed: \(String(describing: error), privacy: .public)")
                 // 失敗時は post しない（status が変わっていないため）。
             }
         }

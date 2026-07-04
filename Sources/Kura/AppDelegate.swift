@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSLog("[Kura] launch: AXIsProcessTrusted=\(AccessibilityPermission.requestIfNeeded())")
+        Log.app.info("launch: AXIsProcessTrusted=\(AccessibilityPermission.requestIfNeeded())")
         pendingFoldOnLaunch = PreferencesStore.foldOnLaunch
         rebuildIconCache()
         setupStatusItem()
@@ -190,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             button.imagePosition = .imageOnly
             button.image = icon
         } else {
-            NSLog("[Kura] updateStatusIcon: SF Symbol unavailable — fallback to text")
+            Log.app.warning("updateStatusIcon: SF Symbol unavailable — fallback to text")
             button.image = nil
             button.imagePosition = .noImage
             button.title = "蔵"
@@ -224,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         guard pendingFoldOnLaunch else { return }
         pendingFoldOnLaunch = false
         guard !isFolded, isSeparatorOnLeftOfMain else {
-            NSLog("[Kura] foldOnLaunch skipped (folded=\(isFolded) leftOfMain=\(isSeparatorOnLeftOfMain))")
+            Log.fold.info("foldOnLaunch skipped (folded=\(self.isFolded) leftOfMain=\(self.isSeparatorOnLeftOfMain))")
             return
         }
         performToggleFold(silent: true)
@@ -390,7 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             }
             summary = "items(\(apps.count) failed=\(failedBundleIds.count) preserved=\(preservedFromCache.count))"
         }
-        NSLog("[Kura] applyScanResult result=%@ lastScanResult=%d", summary, lastScanResult.count)
+        Log.scan.info("applyScanResult result=\(summary, privacy: .public) lastScanResult=\(self.lastScanResult.count)")
         // popover が開いていなくても VC に反映。
         // 次回ポップオーバー表示時に最新 cache が表示され、各 AppNode のメニュー詳細も
         // setTargets 内で事前 scan される（折りたたみ後の AX 制限を避ける目的）。
@@ -531,8 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             let layoutMs = Double(layoutEnd.uptimeNanoseconds - foldStart.uptimeNanoseconds) / 1_000_000
             let detailMs = Double(detailEnd.uptimeNanoseconds - layoutEnd.uptimeNanoseconds) / 1_000_000
             let resultLabel = (layoutOk && detailScansOk) ? "ok" : "blocked"
-            NSLog("[Kura] foldTiming %@ %@ layout=%.0fms detail=%.0fms",
-                  triggerLabel, resultLabel, layoutMs, detailMs)
+            Log.fold.info("foldTiming \(triggerLabel, privacy: .public) \(resultLabel, privacy: .public) layout=\(layoutMs)ms detail=\(detailMs)ms")
             guard layoutOk, detailScansOk else {
                 if !silent {
                     self.showFoldUnavailableAlert(layoutOk: layoutOk, detailOk: detailScansOk)
@@ -568,7 +567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
 
     private func commitFold() {
         setSeparatorLength(Self.collapsedSeparatorLength)
-        NSLog("[Kura] commitFold sepLen=%.0f lastScanResult=%d", separatorItem.length, lastScanResult.count)
+        Log.fold.info("commitFold sepLen=\(self.separatorItem.length) lastScanResult=\(self.lastScanResult.count)")
     }
 
     @objc private func showPreferences(_ sender: Any?) {
@@ -627,7 +626,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     /// popover を閉じる唯一の入口。外クリック / 他アプリ activate / 将来追加される条件（⎋ キー等）すべてここを通す。
     private func dismissPopover(reason: String) {
         guard popover.isShown else { return }
-        NSLog("[Kura] dismiss popover: %@", reason)
+        Log.ui.debug("dismiss popover: \(reason, privacy: .public)")
         popover.performClose(nil)
     }
 }

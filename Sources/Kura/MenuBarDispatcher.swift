@@ -9,6 +9,6 @@ enum MenuBarDispatcher {
         let target = item.statusItemElement ?? item.element
         let err = AXUIElementPerformAction(target, kAXPressAction as CFString)
         let usingStatusItem = item.statusItemElement != nil
-        NSLog("[Kura] press: \"%@\" usingStatusItem=%d err=%d", item.title, usingStatusItem ? 1 : 0, err.rawValue)
+        Log.ui.info("press: \(item.title, privacy: .private) usingStatusItem=\(usingStatusItem) err=\(err.rawValue)")
     }
 }
