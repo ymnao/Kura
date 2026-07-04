@@ -100,6 +100,13 @@ rm -f "$DMG"
 hdiutil convert "$TMP_DMG" -format UDZO -o "$DMG" > /dev/null
 rm -f "$TMP_DMG"
 
+# 8. チェックサム生成 — GitHub Releases に dmg と一緒にアップロードする。
+# ユーザーが「ダウンロードした dmg がリリース時のものと同一か」を検証できるようにする
+# (ad-hoc 署名 + xattr 剥がし運用では Gatekeeper による完全性検証が働かないため必須)。
+echo "==> generate checksum"
+shasum -a 256 "$DMG" | tee "$DMG.sha256"
+
 echo "==> built: $ROOT/$DMG"
 echo ""
 echo "テスト: open $DMG    (Finder ウィンドウが背景画像 + Drag & Drop UI で開くはず)"
+echo "Releases へのアップロード時は $DMG と $DMG.sha256 の両方を添付すること"
