@@ -224,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         guard pendingFoldOnLaunch else { return }
         pendingFoldOnLaunch = false
         guard !isFolded, isSeparatorOnLeftOfMain else {
-            Log.fold.info("foldOnLaunch skipped (folded=\(isFolded) leftOfMain=\(isSeparatorOnLeftOfMain))")
+            Log.fold.info("foldOnLaunch skipped (folded=\(self.isFolded) leftOfMain=\(self.isSeparatorOnLeftOfMain))")
             return
         }
         performToggleFold(silent: true)
@@ -390,7 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             }
             summary = "items(\(apps.count) failed=\(failedBundleIds.count) preserved=\(preservedFromCache.count))"
         }
-        Log.scan.info("applyScanResult result=\(summary, privacy: .public) lastScanResult=\(lastScanResult.count)")
+        Log.scan.info("applyScanResult result=\(summary, privacy: .public) lastScanResult=\(self.lastScanResult.count)")
         // popover が開いていなくても VC に反映。
         // 次回ポップオーバー表示時に最新 cache が表示され、各 AppNode のメニュー詳細も
         // setTargets 内で事前 scan される（折りたたみ後の AX 制限を避ける目的）。
@@ -567,7 +567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
 
     private func commitFold() {
         setSeparatorLength(Self.collapsedSeparatorLength)
-        Log.fold.info("commitFold sepLen=\(separatorItem.length) lastScanResult=\(lastScanResult.count)")
+        Log.fold.info("commitFold sepLen=\(self.separatorItem.length) lastScanResult=\(self.lastScanResult.count)")
     }
 
     @objc private func showPreferences(_ sender: Any?) {
