@@ -28,19 +28,27 @@ Kura は**画面録画権限を一切使わず、アクセシビリティ権限�
 
 ## インストール
 
-1. [Releases](https://github.com/ymnao/Kura/releases) ページから最新版の `Kura.dmg` をダウンロード
-2. `Kura.dmg` をダブルクリックでマウント、表示された Finder ウィンドウで `Kura.app` を `Applications` フォルダにドラッグ
-3. dmg をアンマウント（Finder サイドバーで eject）
-4. ターミナルで quarantine 属性を剥がす（macOS の Gatekeeper 警告を回避するため）:
+1. [Releases](https://github.com/ymnao/Kura/releases) ページから最新版の `Kura.dmg` と `Kura.dmg.sha256` をダウンロード
+2. ダウンロードした dmg が改ざんされていないか検証する（推奨）:
+
+   ```bash
+   shasum -a 256 -c Kura.dmg.sha256
+   # => Kura.dmg: OK と出れば正常
+   ```
+
+   `Kura.dmg.sha256` は同じ Releases ページに添付されています。
+3. `Kura.dmg` をダブルクリックでマウント、表示された Finder ウィンドウで `Kura.app` を `Applications` フォルダにドラッグ
+4. dmg をアンマウント（Finder サイドバーで eject）
+5. ターミナルで quarantine 属性を剥がす（macOS の Gatekeeper 警告を回避するため）:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/Kura.app
    ```
 
-5. `/Applications/Kura.app` を開く
-6. 初回起動時にアクセシビリティ権限のプロンプトが出るので許可
+6. `/Applications/Kura.app` を開く
+7. 初回起動時にアクセシビリティ権限のプロンプトが出るので許可
 
-> **なぜ `xattr` が必要?** Kura は ad-hoc 署名で配布しているため、macOS の Gatekeeper が「開発元が未確認」と警告を出します。`xattr -dr com.apple.quarantine` はダウンロードファイルに付く隔離属性を削除するコマンドで、この警告を回避できます。ソースコードはすべて公開しているので、自前でビルドする選択肢（下記）もあります。
+> **なぜ `xattr` が必要?** Kura は ad-hoc 署名で配布しているため、macOS の Gatekeeper が「開発元が未確認」と警告を出します。`xattr -dr com.apple.quarantine` はダウンロードファイルに付く隔離属性を削除するコマンドで、この警告を回避できます。チェックサム検証を済ませてから実行することを推奨します。ソースコードはすべて公開しているので、自前でビルドする選択肢（下記）もあります。
 
 ## 自前でビルドする場合
 

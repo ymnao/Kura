@@ -43,13 +43,18 @@ cp "Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 echo "==> ad-hoc codesign"
-# ad-hoc 署名では CDHash が毎ビルド変わるため、--identifier だけでは TCC は「同じアプリ」と
-# 認識しきれない。Hardened Runtime (--options runtime) は dyld 層の保護で TCC とは別レイヤー、
-# ad-hoc 配布では益が薄く副作用源になり得るので外す。
+# Hardened Runtime (--options runtime) を有効化する。
+# Kura は AX 権限を持つ常駐プロセスなので dyld 注入 (DYLD_INSERT_LIBRARIES) の標的価値が高く、
+# Library Validation + dyld 環境変数無効化で注入経路を塞ぐ。
+# Kura はシステムフレームワークしかリンクしないため Library Validation の副作用はない。
+# 注意: get-task-allow が無効になるためデバッガアタッチ不可。デバッグは swift build / swift run
+# の生バイナリ (署名なし) で行うこと。
+# ad-hoc 署名では CDHash が毎ビルド変わり TCC が別アプリ扱いする問題は残るため、下の tccutil reset
+# 運用は継続する (Hardened Runtime とは別レイヤーの話)。
 # 出力をキャプチャしてから「replacing existing signature」だけ抑制する。
 # `codesign | grep | true` 形式だと codesign 自体の失敗が握り潰されるので
 # 終了コードは個別に評価する。
-codesign_log=$(codesign --sign - --identifier "$BUNDLE_ID" --force "$APP" 2>&1) || {
+codesign_log=$(codesign --sign - --identifier "$BUNDLE_ID" --options runtime --force "$APP" 2>&1) || {
     echo "ERROR: codesign failed:"
     echo "$codesign_log"
     exit 1
