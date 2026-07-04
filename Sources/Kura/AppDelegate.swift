@@ -125,6 +125,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             name: NSWorkspace.didActivateApplicationNotification,
             object: nil
         )
+        // TCC のアクセシビリティ設定変更で post される分散通知。warmup scan (0.1/2/5/10s) を
+        // 過ぎてから権限を許可したユーザーでも、popover を開かずに scan / foldOnLaunch 消化が
+        // 走るようにする (イベント駆動、ポーリングなし)。
+        // 非公開通知名だが Sonoma 時点で広く利用実績あり。将来の macOS で廃止されても
+        // warmup 4 回 + popover 開時 scan のフォールバックがあるため機能欠損にはならず、
+        // fail-safe 側に倒れる前提で採用する。受信側の詳細 (他アプリのノイズ、
+        // isTrusted 反映遅延、MainActor 隔離) は handleAccessibilityAPIChanged 側の doc 参照。
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(handleAccessibilityAPIChanged),
+            name: NSNotification.Name("com.apple.accessibility.api"),
+            object: nil
+        )
         // warmup scan を複数タイミングで kick。
         // AccessibilityPermission プロンプトに対応するため、ユーザーが許可するであろう
         // 時間帯に複数回試す。認可済み scan が一度成功したら以降はスキップ。
@@ -264,6 +277,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     @objc private func handleScreenParametersChanged() {
         if isFolded {
             setSeparatorLength(Self.collapsedSeparatorLength)
+        }
+    }
+
+    /// TCC アクセシビリティ設定の変更通知。自プロセスへの付与とは限らないので
+    /// isTrusted を確認し、未完了なら warmup と同じ経路 (startScan) に流す。
+    ///
+    /// **必ず `nonisolated` で受けること**: DistributedNotificationCenter の selector 配送は
+    /// メインスレッド保証がない。AppDelegate は @MainActor なので、隔離されたままの
+    /// @objc メソッドを非メインスレッドから selector 呼び出しされると、Swift 6 の動的隔離
+    /// チェック (dispatch assertion) でクラッシュし得る。nonisolated で受けてから
+    /// `DispatchQueue.main` + `MainActor.assumeIsolated` で MainActor に戻す
+    /// (`HotKeyManager.dispatchHotKeyEvent` の Carbon callback と同じ、このリポジトリの既存パターン)。
+    ///
+    /// 通知直後は AXIsProcessTrusted() の反映が遅れることがあるため 0.5 秒遅らせる
+    /// (main への hop と遅延を asyncAfter 1 回で兼ねる)。
+    @objc nonisolated private func handleAccessibilityAPIChanged() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self = self,
+                      !self.didCompleteAuthorizedScan,
+                      AccessibilityPermission.isTrusted else { return }
+                Log.scan.info("accessibility permission granted — kicking scan")
+                self.startScan()
+            }
         }
     }
 
