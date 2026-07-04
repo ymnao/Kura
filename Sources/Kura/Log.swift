@@ -8,9 +8,11 @@ import os
 /// - bundleId / インデックス / 状態フラグ / 数値・計測値 → `.public` (デバッグに必須、機微情報なし)
 /// - String 補間はデフォルトが `.private` なので、公開したい String には明示的に `.public` を付ける
 enum Log {
-    static let app     = Logger(subsystem: "io.github.ymnao.kura", category: "app")
-    static let scan    = Logger(subsystem: "io.github.ymnao.kura", category: "scan")
-    static let fold    = Logger(subsystem: "io.github.ymnao.kura", category: "fold")
-    static let hotKey  = Logger(subsystem: "io.github.ymnao.kura", category: "hotkey")
-    static let ui      = Logger(subsystem: "io.github.ymnao.kura", category: "ui")
+    private static let subsystem = "io.github.ymnao.kura"
+
+    static let app    = Logger(subsystem: subsystem, category: "app")
+    static let scan   = Logger(subsystem: subsystem, category: "scan")
+    static let fold   = Logger(subsystem: subsystem, category: "fold")
+    static let hotkey = Logger(subsystem: subsystem, category: "hotkey")
+    static let ui     = Logger(subsystem: subsystem, category: "ui")
 }
