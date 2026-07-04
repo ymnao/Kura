@@ -396,6 +396,30 @@ A 案（4 列グリッド）は「アプリ数が増えても popover 幅が固�
 - 「メニューバー管理」と「画面録画」の権限粒度が一致しない
 - アクセシビリティ権限だけで本質的な機能（項目列挙 + クリック）は実装可能
 
+## ログとプライバシー
+
+Kura は AX 権限で他アプリのメニュー項目を覗く立場なので、覗いた内容が統合ログに残り
+`log show` / sysdiagnose に紛れ込まないよう配慮する。`NSLog` は内容が無加工で残るため、
+`os.Logger` (subsystem: `io.github.ymnao.kura`) に統一し `Sources/Kura/Log.swift` に
+category を集約している (`app` / `scan` / `fold` / `hotkey` / `ui`)。
+
+privacy ポリシー (今後ログを足す際の判断基準):
+
+| データ | privacy | 理由 |
+|---|---|---|
+| **他アプリのメニュー項目タイトル** | `.private` | 他アプリの内部情報。予定・アカウント名・VPN 接続先・クリップボード断片等が入り得る |
+| bundleId / アプリ数 / インデックス | `.public` | インストール済みアプリ名程度の情報量で、popover の不具合調査に不可欠 |
+| 計測値 (foldTiming の ms)・状態フラグ | `.public` | 機微情報なし |
+| ホットキーの keyCode / modifiers | `.public` | キーの組み合わせ自体は機微でない (入力内容ではない) |
+
+補足:
+- `os.Logger` は **String 補間のデフォルトが `.private`**。公開したい String には明示的に
+  `.public` を付ける。Int/Double/Bool のデフォルトは `.public` なので指定不要。
+- `String(format:)` で事前組み立てすると privacy 指定が効かなくなる。**必ず補間で直接**書く。
+- 開発時にタイトルを見たい場合は `sudo log config --subsystem io.github.ymnao.kura --mode "private_data:on"`
+  で一時的にマスクを外す。恒久コードの privacy は緩めない。
+- 絞り込みは `log stream --predicate 'subsystem == "io.github.ymnao.kura"'`。
+
 ## ロードマップ
 
 - **v0.4** (完了): セパレータ方式の折りたたみ実装（2 NSStatusItem）+ 右クリックメニューに「折りたたむ／展開する」追加 + 位置ベース対象スキャナ + 3 階層メニュー走査と単項目チェーン collapse + RegistrationStore 廃止

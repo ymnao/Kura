@@ -12,19 +12,19 @@ enum MenuBarScanner {
         AXUIElementSetMessagingTimeout(axApp, AXHelpers.messagingTimeout)
 
         guard let extrasElement = AXHelpers.copyElement(axApp, attribute: "AXExtrasMenuBar") else {
-            NSLog("[Kura] scan: %@ AXExtrasMenuBar fail", bundleId)
+            Log.scan.error("scan: \(bundleId, privacy: .public) AXExtrasMenuBar fail")
             return .failed("AXExtrasMenuBar fail")
         }
         AXUIElementSetMessagingTimeout(extrasElement, AXHelpers.messagingTimeout)
 
         guard let children = AXHelpers.copyChildren(extrasElement) else {
-            NSLog("[Kura] scan: %@ extras children fail", bundleId)
+            Log.scan.error("scan: \(bundleId, privacy: .public) AXChildren fail")
             return .failed("AXChildren fail")
         }
         // 折りたたみ中にアプリが NSStatusItem を追加/削除した場合、保存済み index が
         // 別項目を指してしまう。children 数の一致で layout drift を検出して失敗扱いにする。
         guard children.count == app.menuBarItemCount else {
-            NSLog("[Kura] scan: %@ layout drift expected=%d actual=%d", bundleId, app.menuBarItemCount, children.count)
+            Log.scan.error("scan: \(bundleId, privacy: .public) layout drift expected=\(app.menuBarItemCount) actual=\(children.count)")
             return .failed("status item layout changed")
         }
 
@@ -67,7 +67,7 @@ enum MenuBarScanner {
             topLevel[0].needsExpandToFire = true
             topLevel[0].statusItemElement = items.first?.element
         }
-        NSLog("[Kura] scan: %@ statusItems=%d topLevel=%d", bundleId, items.count, topLevel.count)
+        Log.scan.info("scan: \(bundleId, privacy: .public) statusItems=\(items.count) topLevel=\(topLevel.count)")
         return .items(topLevel)
     }
 

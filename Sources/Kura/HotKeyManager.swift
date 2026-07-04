@@ -74,7 +74,7 @@ final class HotKeyManager {
         // install は idempotent（sharedHandlerRef != nil なら即 true）なので毎回呼んでも安全。
         // 失敗時は current を更新せず、同値で再 update が来た時に再試行する経路を確保する。
         guard Self.installSharedHandlerIfNeeded() else {
-            NSLog("[Kura] HotKey register skipped: shared handler not installed (retry on next update)")
+            Log.hotkey.warning("register skipped: shared handler not installed (retry on next update)")
             return
         }
         let eventID = EventHotKeyID(signature: Self.signature, id: Self.hotKeyID)
@@ -85,18 +85,18 @@ final class HotKeyManager {
         // 別キーに変更された時には差分判定で必ず再登録が走る）。
         current = (keyCode, modifiers)
         guard status == noErr, let ref = ref else {
-            NSLog("[Kura] HotKey register failed status=\(status) keyCode=\(keyCode) modifiers=\(modifiers)")
+            Log.hotkey.error("register failed status=\(status) keyCode=\(keyCode) modifiers=\(modifiers)")
             return
         }
         hotKeyRef = ref
-        NSLog("[Kura] HotKey registered keyCode=\(keyCode) modifiers=\(modifiers)")
+        Log.hotkey.info("registered keyCode=\(keyCode) modifiers=\(modifiers)")
     }
 
     private func unregisterHotKey() {
         guard let ref = hotKeyRef else { return }
         let status = UnregisterEventHotKey(ref)
         if status != noErr {
-            NSLog("[Kura] HotKey unregister failed status=\(status)")
+            Log.hotkey.error("unregister failed status=\(status)")
         }
         hotKeyRef = nil
     }
@@ -113,7 +113,7 @@ final class HotKeyManager {
             },
             1, &spec, nil, &sharedHandlerRef)
         if status != noErr {
-            NSLog("[Kura] HotKey InstallEventHandler failed status=\(status)")
+            Log.hotkey.error("InstallEventHandler failed status=\(status)")
             return false
         }
         return true
