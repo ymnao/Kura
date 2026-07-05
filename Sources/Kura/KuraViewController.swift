@@ -52,11 +52,12 @@ final class KuraViewController: NSViewController {
     /// VC 側は「popover から出た」という事実のみを渡す。
     var onPopoverMouseExited: (() -> Void)?
     /// popover 内で IconView の D&D セッションが active か。
-    /// `IconView.draggingSession(_:willBeginAt:)` / `endedAt:` で更新される (同一 file 内なので
-    /// `private(set)` でも set 可能)。AppDelegate.scheduleHoverCloseIfNeeded が「Kura 内 D&D 中は
-    /// close 抑止」判定に使う (以前は `NSEvent.pressedMouseButtons` を使っていたが、他アプリの drag
-    /// もグローバル bitmask で拾ってしまい popover が意図せず居座る問題があった)。
-    private(set) var isPopoverDragActive: Bool = false
+    /// `IconView.draggingSession(_:willBeginAt:)` / `endedAt:` で更新される (IconView は同一 file 内の
+    /// 別 class なので `private(set)` では set 不可、`fileprivate(set)` で同ファイル内書き込みを許可)。
+    /// AppDelegate.scheduleHoverCloseIfNeeded が「Kura 内 D&D 中は close 抑止」判定に使う
+    /// (以前は `NSEvent.pressedMouseButtons` を使っていたが、他アプリの drag もグローバル bitmask
+    /// で拾ってしまい popover が意図せず居座る問題があった)。
+    fileprivate(set) var isPopoverDragActive: Bool = false
     /// popover 内のアイコンクリックで開いた NSMenu が追跡中 (popUp がブロック中) か。
     /// AppDelegate.scheduleHoverCloseIfNeeded が「メニュー操作中は close 抑止」判定に使う
     /// (isPopoverDragActive と同じ保護パターン)。メニューが popover 枠外へ伸びると
