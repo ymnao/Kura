@@ -86,11 +86,14 @@ final class HotKeyManager {
     }
 
     private func registerHotKey(keyCode: UInt32, modifiers: UInt32) {
+        // 「直近に試みた (keyCode, modifiers)」を失敗モードによらず先に確定させる。
+        // - update の同値 guard: 無関係な pref 変更が失敗中の register を spam しない
+        // - retryIfFailed: どちらの失敗モードからでも同キー再録音で再試行できる
+        current = (keyCode, modifiers)
         // 共有 EventHandler が無いと RegisterEventHotKey はキーを予約するだけで自プロセスに届かない。
         // install は idempotent（sharedHandlerRef != nil なら即 true）なので毎回呼んでも安全。
-        // 失敗時は current を更新せず、同値で再 update が来た時に再試行する経路を確保する。
         guard Self.installSharedHandlerIfNeeded() else {
-            Log.hotkey.warning("register skipped: shared handler not installed (retry on next update)")
+            Log.hotkey.warning("register skipped: shared handler not installed (retry via retryIfFailed)")
             Self.postRegistrationFailed(keyCode: keyCode, modifiers: modifiers)
             return
         }
@@ -98,9 +101,6 @@ final class HotKeyManager {
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(keyCode, modifiers, eventID,
                                          GetApplicationEventTarget(), 0, &ref)
-        // RegisterEventHotKey 自体の失敗時は current を更新する（同値での無限再試行を回避、
-        // 別キーに変更された時には差分判定で必ず再登録が走る）。
-        current = (keyCode, modifiers)
         guard status == noErr, let ref = ref else {
             Log.hotkey.error("register failed status=\(status) keyCode=\(keyCode) modifiers=\(modifiers)")
             Self.postRegistrationFailed(keyCode: keyCode, modifiers: modifiers)
