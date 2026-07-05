@@ -57,6 +57,12 @@ final class KuraViewController: NSViewController {
     /// (以前は `NSEvent.pressedMouseButtons` を使っていたが、他アプリの drag もグローバル bitmask
     /// で拾ってしまい popover が意図せず居座る問題があった)。
     var isPopoverDragActive: Bool = false
+    /// popover 内のアイコンクリックで開いた NSMenu が追跡中 (popUp がブロック中) か。
+    /// AppDelegate.scheduleHoverCloseIfNeeded が「メニュー操作中は close 抑止」判定に使う
+    /// (isPopoverDragActive と同じ保護パターン)。メニューが popover 枠外へ伸びると
+    /// PopoverRootView の mouseExited が発火するが、メニュー操作は popover への能動的な
+    /// 関与なので、ここで自動 close するとメニューごと popover が消えてしまう。
+    private(set) var isMenuTrackingActive: Bool = false
     weak var foldController: FoldController?
 
     /// IconView 間で共有する drag pasteboard 型。bundleIdentifier を string で乗せる。
@@ -341,6 +347,11 @@ extension KuraViewController {
         let menu = buildMenu(for: node, folded: folded)
         // セル直下に NSMenu を popUp。popover は閉じない。
         let location = NSPoint(x: 0, y: view.bounds.maxY + 2)
+        // popUp はメニューが閉じるまで同期ブロックするが、その間も GCD main queue の
+        // hover close work は nested run loop (common modes) で発火する。フラグを立てて
+        // close を見送らせ、メニュー操作中に popover ごと閉じられるのを防ぐ。
+        isMenuTrackingActive = true
+        defer { isMenuTrackingActive = false }
         menu.popUp(positioning: nil, at: location, in: view)
     }
 
