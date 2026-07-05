@@ -41,6 +41,11 @@ extension Notification.Name {
     /// 起動時の登録失敗 (init 経路) でも post されるが、その時点で環境設定ウィンドウは
     /// 存在しないので誰も受け取らない = post 有無に関わらず現状挙動と同じ。
     static let kuraHotKeyRegistrationFailed = Notification.Name("kura.hotKey.registrationFailed")
+    /// 「登録失敗中の hotKey を同じキーで再録音」経路など、UI 層からの明示的な再登録要求。
+    /// AppDelegate が購読し `HotKeyManager.retryIfFailed()` を呼ぶ。
+    /// `.kuraPreferencesDidChange` と分けているのは、無関係な pref 変更 (symbol/foldOnLaunch など)
+    /// が起動時失敗状態の HotKeyManager に register 試行を spam させないため。
+    static let kuraHotKeyRegistrationRetryRequested = Notification.Name("kura.hotKey.registrationRetryRequested")
 }
 
 /// 折りたたみ／展開トグルのグローバルホットキー設定。
@@ -177,12 +182,16 @@ enum PreferencesStore {
         }
     }
 
-    /// hotKey の値は変えずに `.kuraPreferencesDidChange` だけを post する。
+    /// hotKey の値は変えずに `.kuraHotKeyRegistrationRetryRequested` を post する。
     /// 用途: OS 登録が失敗した hotKey を「同じキーで再録音」した場合、setter は同値 skip で
-    /// 何もしないため、UI 側 (recorder.onChange) がこの API を明示的に呼ぶことで
-    /// AppDelegate → HotKeyManager.update への再登録要求を届ける。
-    /// HotKeyManager.update 側は `hotKeyRef == nil` (失敗中) なら同値でも再登録を試行する。
+    /// 何もしないため、UI 側 (recorder.onChange / resetHotKey) がこの API を明示的に呼ぶことで
+    /// AppDelegate → HotKeyManager.retryIfFailed への再登録要求を届ける。
+    /// `.kuraPreferencesDidChange` と分けている理由:
+    /// 汎用通知だと handlePreferencesDidChange の全処理 (icon rebuild / recomputeVisibleApps / setTargets)
+    /// が同時に走ってしまう。また、起動時 register 失敗状態の HotKeyManager に対して symbol/foldOnLaunch
+    /// など無関係な pref 変更が register 試行を spam することを防ぐため、`update` は同値 skip の元流儀を維持し、
+    /// 明示 retry は専用通知のみで飛ばす。
     static func requestHotKeyRegistrationRetry() {
-        NotificationCenter.default.post(name: .kuraPreferencesDidChange, object: nil)
+        NotificationCenter.default.post(name: .kuraHotKeyRegistrationRetryRequested, object: nil)
     }
 }

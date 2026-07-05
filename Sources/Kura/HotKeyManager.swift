@@ -36,9 +36,9 @@ final class HotKeyManager {
     /// 現在登録中のホットキー ref。`update` で旧 ref を unregister するために instance で保持する。
     /// 登録失敗時は nil のまま（次回 update で再試行可能）。
     private var hotKeyRef: EventHotKeyRef?
-    /// 現在 (もしくは直近に試みた) (keyCode, modifiers)。`update` 内の差分判定に使う。
-    /// 登録失敗時も新値で更新する。`update` 内で `hotKeyRef == nil` (登録失敗中) なら同値でも再試行する経路があるので、
-    /// 「同じキーを再録音」した際もリトライ可能。別キーへの変更は差分判定で常に再登録が走る。
+    /// 現在 (もしくは直近に試みた) (keyCode, modifiers)。`update` 内の差分判定と `retryIfFailed` の
+    /// 再試行対象識別に使う。登録失敗時も新値で更新するので、同じ値で繰り返し register を叩かない
+    /// (別キーに変えれば差分判定で必ず再登録が走る、同キー再録音は `retryIfFailed` から救う)。
     /// `.kuraPreferencesDidChange` は symbol / foldOnLaunch / appExclusion などホットキー以外でも飛んでくるため、
     /// 「無関係な通知で毎回 RegisterEventHotKey を叩く」コストを HotKeyManager 自身が吸収する責務を持つ。
     /// keyCode と modifiers は常に揃って更新するので tuple optional として 1 つの状態にまとめる
@@ -60,22 +60,29 @@ final class HotKeyManager {
     }
 
     /// 環境設定でホットキーが変更されたときに呼ぶ再登録経路。
-    /// **登録成功中 (hotKeyRef != nil) かつ同値**なら no-op、それ以外は旧 ref を
-    /// `UnregisterEventHotKey` で解除してから新 ref を登録する。
-    /// 登録失敗中 (hotKeyRef == nil) の場合は同値でも再試行する:
-    /// PreferencesStore.hotKey に「同じキーを再録音」した経路 (setter が同値でも post する) で
-    /// 更新意図が届いた時に再登録できるようにするため。
+    /// 同値なら no-op (呼び出し側で差分判定不要)、変化があったら旧 ref を `UnregisterEventHotKey` で
+    /// 解除してから新 ref を登録する。登録失敗中 (hotKeyRef == nil) でも同値なら何もしない:
+    /// 「同じキーを再録音」経路の再試行は `retryIfFailed` を明示的に呼んでもらう分業にすることで、
+    /// 無関係な `.kuraPreferencesDidChange` (symbol/foldOnLaunch 変更等) が失敗中の register を
+    /// spam するのを防ぐ。
     /// handler 自体は init 時のものを継続使用する。
     /// 旧 ref の解放に失敗しても新規登録は試みる（OS 側で残った場合でも、新規登録さえ成功すれば
     /// 自プロセスは新キーで反応する。Carbon は非排他登録なので旧キーが残っていても他害は限定的）。
     func update(keyCode: UInt32, modifiers: UInt32) {
-        if hotKeyRef != nil,
-           current?.keyCode == keyCode,
-           current?.modifiers == modifiers {
-            return
-        }
+        guard current?.keyCode != keyCode || current?.modifiers != modifiers else { return }
         unregisterHotKey()
         registerHotKey(keyCode: keyCode, modifiers: modifiers)
+    }
+
+    /// 前回 register が失敗した (`hotKeyRef == nil`) 状態からの明示的な再試行経路。
+    /// 成功中 (`hotKeyRef != nil`) は no-op。init 未実行 (`current == nil`) も no-op。
+    /// PreferencesStore.requestHotKeyRegistrationRetry() 経由 (専用通知
+    /// `.kuraHotKeyRegistrationRetryRequested`) で AppDelegate から呼ばれる。
+    /// `update` が同値 skip する経路とは分業: 通常の pref 変更で spam しないよう
+    /// `update` 側は同値 no-op を維持し、失敗リトライはこちらに集約する。
+    func retryIfFailed() {
+        guard hotKeyRef == nil, let current = current else { return }
+        registerHotKey(keyCode: current.keyCode, modifiers: current.modifiers)
     }
 
     private func registerHotKey(keyCode: UInt32, modifiers: UInt32) {

@@ -119,6 +119,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             name: .kuraPreferencesDidChange,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleHotKeyRegistrationRetryRequested),
+            name: .kuraHotKeyRegistrationRetryRequested,
+            object: nil
+        )
         // NSWorkspace.didActivateApplicationNotification (他アプリ activate) は「popover 表示中に
         // Cmd+Tab 等でフォーカスが移ったら閉じる」目的でしか使わないため、popover ライフサイクル
         // (`startPopoverDismissMonitors` / `stopPopoverDismissMonitors`) に閉じ込めて登録する。
@@ -208,6 +214,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             button.title = "蔵"
             button.font = NSFont.systemFont(ofSize: 14, weight: .medium)
         }
+    }
+
+    /// UI 層 (recorder.onChange / resetHotKey) が同キー再録音経路で post する専用通知の subscriber。
+    /// setter は同値なら post を skip する流儀のため、明示的な retry 要求を分けて届ける。
+    /// `HotKeyManager.retryIfFailed` は成功中なら no-op、失敗中のみ register を再試行する。
+    @objc private func handleHotKeyRegistrationRetryRequested() {
+        hotKeyManager?.retryIfFailed()
     }
 
     @objc private func handlePreferencesDidChange() {
