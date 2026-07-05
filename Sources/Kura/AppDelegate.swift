@@ -604,7 +604,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         // (showContextMenu と対称、popoverDidClose とも重なるが冗長で害はない)。
         hoverOpenWork?.cancel()
         if popover.isShown {
-            popover.performClose(sender)
+            if popoverOpenedByHover {
+                // hover で開いた popover へのクリックは「閉じる」ではなく「固定 (pin)」に昇格する。
+                // audit doc の設計意図「ちょっと見るだけ = hover / 操作したい = クリックで固定」の後半。
+                // 以降は click-open と同じ扱い: hover-out で自動 close しない、もう一度クリックで close。
+                popoverOpenedByHover = false
+                hoverCloseWork?.cancel()
+                // クリックは明示操作なのでフォーカスを取ってよい (click-open 経路と同じ)。
+                popover.contentViewController?.view.window?.makeKey()
+            } else {
+                popover.performClose(sender)
+            }
         } else {
             // クリック起点なので hover 由来の自動 close を発火させない。
             // (openOnHover OFF なら常に false のまま = 現行挙動と同じ)

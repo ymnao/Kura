@@ -509,6 +509,12 @@ final class IconView: NSView, NSDraggingSource {
         return KuraViewController.cellSize
     }
 
+    /// hover で開いた popover は `makeKey()` されない (他アプリからのフォーカス奪取回避)。
+    /// 非 key window への最初のクリックは AppKit 標準では「window を key にするだけ」で吸われ、
+    /// アイコンのメニューを開くのに 2 クリック必要になる。first mouse を受けることで
+    /// 1 クリック目からメニューが開く (HotKeyRecorderView.acceptsFirstMouse と同じ対処)。
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     /// hitTest を override して self を返すことで、AppKit の cursor rect 評価が IconView を
     /// 「hit-test 結果」として扱うようにする。これがないと AppKit のデフォルト hitTest が subview
     /// (backgroundView) を返してしまい、backgroundView は cursor rect を持たないため AppKit が
