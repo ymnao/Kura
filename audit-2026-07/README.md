@@ -39,9 +39,7 @@ main = 12c3cd5 (v1.0.0) 時点のもの。行番号がズレていたら**コー
    → PR [#37](https://github.com/ymnao/Kura/pull/37) merged (2026-07)
 4. **`refactor/scan-parallelize`** — 06。**着手前に foldTiming ログで実測して要否を判断**
    (ドキュメント内の判断基準を参照)。
-   → 実測 (2026-07-05, M4, 13 サンプル) で `layout=` が常時 200ms 未満 (最大 21ms) だったため
-   **不採用**。PR [#39](https://github.com/ymnao/Kura/pull/39) で foldTiming ログを `.notice` に
-   引き上げて実測基盤だけ整備した状態で本 doc を閉じる。詳細は 06 doc 末尾参照。
+   → 実測後**不採用** (2026-07)。PR [#39](https://github.com/ymnao/Kura/pull/39) で計測基盤 (foldTiming ログを `.notice` へ) を整備。実測値と再判定条件は [06 doc 末尾](06-parallel-layout-scan.md#実測結果と判定-2026-07-05-追記) を参照。
 5. **`fix/minor-quality`** — 05 + 07 + 08 + 09 をまとめて。いずれも小さく相互に独立。
    → PR [#38](https://github.com/ymnao/Kura/pull/38) merged (2026-07)
 

@@ -209,10 +209,12 @@ scanTask = Task.detached(priority: .userInitiated) { [weak self] in
 
 ### 計測値
 
-| 発火経路 | サンプル数 | `layout=` の範囲 | `detail=` の範囲 |
-|---|---|---|---|
-| manual fold (ホットキー / メニュー) | 11 | 0.03 – 0.07ms | < 10ms |
-| auto fold (`foldOnLaunch`) | 2 | 4.5ms / 21ms | < 10ms |
+| 発火経路 | サンプル数 | `layout=` の範囲 |
+|---|---|---|
+| manual fold (ホットキー / メニュー) | 11 | 0.03 – 0.07ms |
+| auto fold (`foldOnLaunch`) | 2 | 4.5ms / 21ms |
+
+`detail=` は全サンプル < 10ms で判定に無関係だったため省略。
 
 **全 13 サンプルで 200ms 超なし** (最悪ケースの auto fold ですら 21ms)。
 
@@ -230,20 +232,16 @@ Kura は **pre-scan 戦略** を採っており、fold ホットキーが押さ�
 - 起動時 warmup (0.5 / 2 / 5 / 10s)
 - AX 権限イベント駆動 (PR [#37](https://github.com/ymnao/Kura/pull/37) で追加、`com.apple.accessibility.api` 購読)
 
-これらのタイミングで `scanTask` が済んでいるため、fold 時の await は cache hit ≒ 0ms で
-返る。並列化しても短縮できる余地がない (0.05ms を 0.01ms にする意味はない)。
-
-audit doc が想定していた「無応答アプリで scan 走行が長引く → fold が待たされる」
-シナリオは、pre-scan 戦略で scan の**開始**タイミングが fold より十分前になるため、
-通常運用では発生しない。
+これらの経路で fold 発火より前に `scanTask` の**開始**が済んでおり、await は
+cache hit ≒ 0ms で返る。audit doc が想定していた「無応答アプリで scan 走行が長引く
+→ fold が待たされる」シナリオは、pre-scan 戦略で通常運用では発生しない。
 
 ### 将来この判定が覆るケース
 
 以下のいずれかが起きたら本 doc を再オープン検討:
 
-- pre-scan 戦略が変わり、fold 時に初回 scan を走らせる経路が主要になった場合
-- `foldOnLaunch` の auto fold で `layout=` が定常的に 200ms を超えるようになった場合
-  (起動直後は warmup がまだ走り切っておらず、pre-scan 効果が薄い)
+- pre-scan 効果が薄れた場合 (pre-scan 経路が変わって fold 時に初回 scan を走らせるようになった、
+  もしくは `foldOnLaunch` の auto fold で `layout=` が定常的に 200ms を超えるようになった、等)
 - `NSStatusItem` を持つアプリの平均数が大幅に増え、直列 scan 自体が 200ms を超えるようになった場合
 
 再判定用の予測クエリ:

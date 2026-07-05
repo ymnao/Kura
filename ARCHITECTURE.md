@@ -148,9 +148,9 @@ scan は **AppDelegate が単一データソースとして管理**（`lastScanR
 - **scan 成功フラグ**: `didCompleteAuthorizedScan` を別に持ち、warmup の重複 kick をスキップ（「lastScanResult が空」では正常な空と未認可を区別できないため）
 - **キャンセル協調**: `scanLeftOfKura` は loop 内で `Task.isCancelled` を確認し、cancel signal を受けたら早期 `.cancelled` を返す
 
-AX 呼び出しは `messagingTimeout = 1.0` 秒で同期だが、`Task.detached` で実行するためメインスレッドはブロックされない。
+AX 呼び出しは `messagingTimeout = 0.5` 秒で同期だが、`Task.detached` で実行するためメインスレッドはブロックされない。
 
-**scan の並列化は不要**: pre-scan 戦略で fold 発火前に scan cache がヒットする経路が主要 (popover 開閉 / 右クリックメニュー / warmup / AX 権限イベント駆動)。`AppDelegate.swift` の `foldTiming` 実測 (M4, 13 サンプル) で `layout=` は常時 200ms 未満 (manual fold 0.03〜0.07ms、auto foldOnLaunch 4.5〜21ms) だったため、`MenuBarLayoutScanner.scanLeftOfKura` の並列化 (audit-2026-07/06) は不採用。実測手順と再判定条件は [audit-2026-07/06-parallel-layout-scan.md](audit-2026-07/06-parallel-layout-scan.md) を参照。
+**scan の並列化は不要**: fold 発火前に scan cache がヒットする pre-scan 経路 (popover 開閉 / 右クリックメニュー / warmup / AX 権限イベント駆動) で await 待ち時間 ≒ 0ms のため、`MenuBarLayoutScanner.scanLeftOfKura` の並列化 (audit-2026-07/06) は不採用。実測値・再判定条件は [audit-2026-07/06-parallel-layout-scan.md](audit-2026-07/06-parallel-layout-scan.md) 末尾を参照。
 
 ## グローバルホットキー（v0.5 で実装、v0.7 でカスタマイズ可能化）
 
