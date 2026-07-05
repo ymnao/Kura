@@ -148,7 +148,9 @@ scan は **AppDelegate が単一データソースとして管理**（`lastScanR
 - **scan 成功フラグ**: `didCompleteAuthorizedScan` を別に持ち、warmup の重複 kick をスキップ（「lastScanResult が空」では正常な空と未認可を区別できないため）
 - **キャンセル協調**: `scanLeftOfKura` は loop 内で `Task.isCancelled` を確認し、cancel signal を受けたら早期 `.cancelled` を返す
 
-AX 呼び出しは `messagingTimeout = 1.0` 秒で同期だが、`Task.detached` で実行するためメインスレッドはブロックされない。
+AX 呼び出しは `messagingTimeout = 0.5` 秒で同期だが、`Task.detached` で実行するためメインスレッドはブロックされない。
+
+**scan の並列化は不要**: fold 発火前に scan cache がヒットする pre-scan 経路 (popover 開閉 / 右クリックメニュー / warmup / AX 権限イベント駆動) で await 待ち時間 ≒ 0ms のため、`MenuBarLayoutScanner.scanLeftOfKura` の並列化 (audit-2026-07/06) は不採用。実測値・再判定条件は [audit-2026-07/06-parallel-layout-scan.md](audit-2026-07/06-parallel-layout-scan.md) 末尾を参照。
 
 ## グローバルホットキー（v0.5 で実装、v0.7 でカスタマイズ可能化）
 
@@ -430,7 +432,7 @@ privacy ポリシー (今後ログを足す際の判断基準):
 
 `foldTiming` は `.notice` で出しているので、
 `log show --last 7d --predicate 'subsystem == "io.github.ymnao.kura" AND category == "fold"' | grep foldTiming`
-で過去分を掘れる。並列化 (audit-2026-07/06) の要否判断はこの実測に基づいて行う。
+で過去分を掘れる。並列化 (audit-2026-07/06) の要否判断はこの実測基盤で実施し、**不採用**と結論した (詳細はスキャンタイミング節を参照)。
 
 ## ロードマップ
 
