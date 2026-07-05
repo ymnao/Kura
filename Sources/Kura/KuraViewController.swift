@@ -259,6 +259,7 @@ final class KuraViewController: NSViewController {
         }
         let iconViews = appNodes.map { node -> IconView in
             let v = IconView(app: node.app)
+            v.dragStateOwner = self
             v.onClick = { [weak self] tapped in
                 self?.handleIconClick(view: tapped)
             }
@@ -465,6 +466,12 @@ final class IconView: NSView, NSDraggingSource {
     /// ドラッグ開始時のコールバック。VC 側で「scan 待ち中の click menu request」を invalidate するために
     /// 使う（D&D は別操作なので、その時点で pending な click は捨てるべき）。
     var onDragStart: ((IconView) -> Void)?
+    /// D&D 状態 (isPopoverDragActive) の通知先。setTargets での生成時に設定される。
+    /// `window?.contentViewController` 経由の動的 lookup だと、ドラッグ中に scan 完了で
+    /// grid が再構築 (IconView 総入れ替え) された場合、hierarchy から外れた旧 view への
+    /// `draggingSession(_:endedAt:)` で window が nil になり、reset だけが空振りして
+    /// フラグが true で取り残される (hover 自動 close が沈黙し続ける)。
+    weak var dragStateOwner: KuraViewController?
 
     private let backgroundView = NSView()
     /// アプリアイコン描画用 layer。`NSImageView` を経由しないことで cell の cursor rect 経路を排除する。
@@ -691,8 +698,9 @@ final class IconView: NSView, NSDraggingSource {
             closedHandPushed = true
         }
         // hover close 判定 (AppDelegate.scheduleHoverCloseIfNeeded) に「Kura 内 D&D 中」を伝える。
-        // window?.contentViewController 経由で KuraViewController に到達 (直接参照は持たない設計)。
-        (self.window?.contentViewController as? KuraViewController)?.isPopoverDragActive = true
+        // dragStateOwner (weak) 経由: window lookup だとドラッグ中の grid 再構築で
+        // endedAt: 時に window が nil になり reset が空振りする (プロパティの doc 参照)。
+        dragStateOwner?.isPopoverDragActive = true
     }
 
     func draggingSession(_ session: NSDraggingSession,
@@ -703,7 +711,7 @@ final class IconView: NSView, NSDraggingSource {
             NSCursor.pop()
             closedHandPushed = false
         }
-        (self.window?.contentViewController as? KuraViewController)?.isPopoverDragActive = false
+        dragStateOwner?.isPopoverDragActive = false
     }
 }
 
