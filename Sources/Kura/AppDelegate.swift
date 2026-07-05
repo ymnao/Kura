@@ -391,36 +391,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     // ARCHITECTURE.md「ホバーで popover を開く」節に集約。個別処置の理由は各行のコメントに書く。
 
     /// `openOnHover` の現在値に応じて button 側と popover root 側の tracking area を張り直す。
-    /// 冪等: 既存 area があれば剥がしてから、ON なら再登録する。設定の即時反映用。
+    /// 冪等: 現在の enable 状態と一致すれば no-op、変化があれば片方向だけ install / uninstall する。
     /// button 側と popover 側を同一 lifecycle で切り替えることで、OFF 時は popover root の
     /// `mouseExited` 経路も完全に沈黙する (guard 頼みの latent bandaid を残さない)。
+    ///
+    /// idempotent 化の理由: `handlePreferencesDidChange` は symbol / foldOnLaunch など無関係な
+    /// pref 変更でも呼ばれる。openOnHover 不変時に tracking area を remove + add すると、
+    /// cursor が button 上に居るケースで次の mouse motion に対して新 tracking area が意図しない
+    /// mouseEntered を配送し、hoverOpenWork が予期せず queue されるため。
+    ///
+    /// OFF 遷移時の state リセット: hover-open 中の popover が開いたままユーザーが openOnHover を
+    /// OFF にすると、tracking area は消えるが `popoverOpenedByHover=true` が残る。その後同じ popover
+    /// 表示中に再 ON にすると、次の onPopoverMouseExited で stale-true guard が通過して auto-close
+    /// が誤発火する。OFF 遷移時に hover 系の pending work + フラグを 0 に戻して「hover-open ではない」
+    /// 状態に再基準化する。
     private func updateHoverTracking() {
         let enabled = PreferencesStore.openOnHover
-        if let button = statusItem.button {
+        let currentlyEnabled = (hoverTrackingArea != nil)
+        (popover.contentViewController as? KuraViewController)?.setHoverEnabled(enabled)
+        guard enabled != currentlyEnabled else { return }
+        guard let button = statusItem.button else { return }
+        if enabled {
+            // .inVisibleRect: fold 状態でアイコン (title/image) が変わって button 幅が変化しても追従。
+            // owner = self: NSTrackingArea の owner は NSResponder 継承である必要はなく、
+            // mouseEntered/mouseExited を実装した NSObject でよい (AppDelegate は @objc 実装)。
+            let area = NSTrackingArea(
+                rect: .zero,
+                options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            button.addTrackingArea(area)
+            hoverTrackingArea = area
+        } else {
             if let area = hoverTrackingArea {
                 button.removeTrackingArea(area)
                 hoverTrackingArea = nil
             }
-            if enabled {
-                // .inVisibleRect: fold 状態でアイコン (title/image) が変わって button 幅が変化しても追従。
-                // owner = self: NSTrackingArea の owner は NSResponder 継承である必要はなく、
-                // mouseEntered/mouseExited を実装した NSObject でよい (AppDelegate は @objc 実装)。
-                let area = NSTrackingArea(
-                    rect: .zero,
-                    options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
-                    owner: self,
-                    userInfo: nil
-                )
-                button.addTrackingArea(area)
-                hoverTrackingArea = area
-            }
+            popoverOpenedByHover = false
+            hoverOpenWork?.cancel()
+            hoverCloseWork?.cancel()
         }
-        (popover.contentViewController as? KuraViewController)?.setHoverEnabled(enabled)
     }
 
     @objc func mouseEntered(with event: NSEvent) {
         // popover 側から button 上へ戻ってきた場合の close をキャンセル (「戻ったのに閉じる」を防ぐ)。
         hoverCloseWork?.cancel()
+        // 過去の pending open を先に cancel してから新規 assign する。
+        // AppKit の double mouseEntered edge case (`.inVisibleRect` + tracking area 再 install や
+        // button 幅変化) で orphan work item が残らないよう、mouseExited 側の cancel と対称化する。
+        hoverOpenWork?.cancel()
         guard !popover.isShown else { return }
         // 通過で開かないための意図遅延。250ms 後に「まだ hover している」なら開く。
         // (mouseExited が来たら cancel されるので「まだ hover している」は自動的に保証される)
@@ -445,17 +465,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     }
 
     /// ホバー起点で開いた popover の自動 close 予約。500ms 猶予後、
-    /// 「ポインタが popover 上にもボタン上にもない」かつ「ドラッグ中でない」なら閉じる。
+    /// 「ポインタが popover 上にもボタン上にもない」かつ「Kura 内 D&D 中でない」なら閉じる。
     /// クリック起点で開いた popover では `popoverOpenedByHover == false` なので即 return する。
     private func scheduleHoverCloseIfNeeded() {
         guard popover.isShown, popoverOpenedByHover else { return }
         hoverCloseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self = self, self.popover.isShown, self.popoverOpenedByHover else { return }
-            // D&D 中 (アイコン並び替え) は閉じない。押下中の左ボタンで判定する
-            // (KuraViewController に依存せず AppDelegate 単独で判定できる最も単純な方法)。
-            if NSEvent.pressedMouseButtons & 0x1 != 0 {
-                self.scheduleHoverCloseIfNeeded()   // 押下が終わるまで 500ms ごとに再評価
+            // Kura 内 D&D 中 (popover のアイコン並び替え) は閉じない。KuraViewController に問い合わせる
+            // (以前は NSEvent.pressedMouseButtons を使っていたが、他アプリの drag もグローバル bitmask で
+            // 拾ってしまい popover が意図せず居座る問題があった)。
+            if let vc = self.popover.contentViewController as? KuraViewController, vc.isPopoverDragActive {
+                self.scheduleHoverCloseIfNeeded()   // drag 終了まで 500ms ごとに再評価
                 return
             }
             let mouse = NSEvent.mouseLocation   // スクリーン座標 (左下原点)
@@ -571,6 +592,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
 
     private func togglePopover(_ sender: Any?) {
         guard let button = statusItem.button else { return }
+        // hover intent 遅延中に click が来た場合、pending hover open が click-close 後に発火する
+        // 「phantom reopen」を防ぐため、click 経路の入口で必ず cancel する
+        // (showContextMenu と対称、popoverDidClose とも重なるが冗長で害はない)。
+        hoverOpenWork?.cancel()
         if popover.isShown {
             popover.performClose(sender)
         } else {
@@ -755,8 +780,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
 
     func popoverDidClose(_ notification: Notification) {
         stopPopoverDismissMonitors()
-        // hover 起点で開いた popover の close 猶予タスクが「閉じた後」に発火して余計な dismiss を
-        // 走らせないよう、明示的にキャンセルする。フラグも false に戻して次回開閉の混線を防ぐ。
+        // hover 経路の pending work を全部止める:
+        // - hoverCloseWork: close 猶予タスクが「閉じた後」に発火して余計な dismiss を走らせるのを防ぐ
+        // - hoverOpenWork: 250ms 遅延中に別経路で close された場合、遅延 fire で close 済み popover を
+        //   resurrect する「phantom reopen」を防ぐ
+        // フラグも false に戻して次回開閉の混線を防ぐ。
+        hoverOpenWork?.cancel()
         hoverCloseWork?.cancel()
         popoverOpenedByHover = false
     }

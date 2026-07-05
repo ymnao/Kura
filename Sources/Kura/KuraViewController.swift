@@ -51,6 +51,12 @@ final class KuraViewController: NSViewController {
     /// AppDelegate 側の hover close 判定に使う。「hover」の政策語彙は AppDelegate に閉じ、
     /// VC 側は「popover から出た」という事実のみを渡す。
     var onPopoverMouseExited: (() -> Void)?
+    /// popover 内で IconView の D&D セッションが active か。
+    /// `IconView.draggingSession(_:willBeginAt:)` / `endedAt:` で更新される。
+    /// AppDelegate.scheduleHoverCloseIfNeeded が「Kura 内 D&D 中は close 抑止」判定に使う
+    /// (以前は `NSEvent.pressedMouseButtons` を使っていたが、他アプリの drag もグローバル bitmask
+    /// で拾ってしまい popover が意図せず居座る問題があった)。
+    var isPopoverDragActive: Bool = false
     weak var foldController: FoldController?
 
     /// IconView 間で共有する drag pasteboard 型。bundleIdentifier を string で乗せる。
@@ -657,6 +663,9 @@ final class IconView: NSView, NSDraggingSource {
             NSCursor.closedHand.push()
             closedHandPushed = true
         }
+        // hover close 判定 (AppDelegate.scheduleHoverCloseIfNeeded) に「Kura 内 D&D 中」を伝える。
+        // window?.contentViewController 経由で KuraViewController に到達 (直接参照は持たない設計)。
+        (self.window?.contentViewController as? KuraViewController)?.isPopoverDragActive = true
     }
 
     func draggingSession(_ session: NSDraggingSession,
@@ -667,6 +676,7 @@ final class IconView: NSView, NSDraggingSource {
             NSCursor.pop()
             closedHandPushed = false
         }
+        (self.window?.contentViewController as? KuraViewController)?.isPopoverDragActive = false
     }
 }
 
