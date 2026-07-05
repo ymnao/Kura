@@ -35,6 +35,12 @@ extension Notification.Name {
     /// 起動直後の warmup scan を待たずに開かれた環境設定タブが空表示で固定される問題への対応として、
     /// AppDelegate が `window.isVisible` を直接読む結合を避けるために導入。
     static let kuraDidCompleteScan = Notification.Name("kura.didCompleteScan")
+    /// HotKeyManager がホットキーの OS 登録に失敗したことを通知する。
+    /// userInfo: ["keyCode": UInt32, "modifiers": UInt32]
+    /// 環境設定の「ホットキー」タブが購読して警告を表示する。
+    /// 起動時の登録失敗 (init 経路) でも post されるが、その時点で環境設定ウィンドウは
+    /// 存在しないので誰も受け取らない = post 有無に関わらず現状挙動と同じ。
+    static let kuraHotKeyRegistrationFailed = Notification.Name("kura.hotKey.registrationFailed")
 }
 
 /// 折りたたみ／展開トグルのグローバルホットキー設定。

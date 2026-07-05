@@ -75,6 +75,7 @@ final class HotKeyManager {
         // 失敗時は current を更新せず、同値で再 update が来た時に再試行する経路を確保する。
         guard Self.installSharedHandlerIfNeeded() else {
             Log.hotkey.warning("register skipped: shared handler not installed (retry on next update)")
+            Self.postRegistrationFailed(keyCode: keyCode, modifiers: modifiers)
             return
         }
         let eventID = EventHotKeyID(signature: Self.signature, id: Self.hotKeyID)
@@ -86,10 +87,23 @@ final class HotKeyManager {
         current = (keyCode, modifiers)
         guard status == noErr, let ref = ref else {
             Log.hotkey.error("register failed status=\(status) keyCode=\(keyCode) modifiers=\(modifiers)")
+            Self.postRegistrationFailed(keyCode: keyCode, modifiers: modifiers)
             return
         }
         hotKeyRef = ref
         Log.hotkey.info("registered keyCode=\(keyCode) modifiers=\(modifiers)")
+    }
+
+    /// 登録失敗を UI (環境設定「ホットキー」タブ) へ通知する。
+    /// HotKeyManager は @MainActor なので post も main 上で走る。
+    /// 初回 (init 経路) 失敗時は環境設定ウィンドウが未生成で誰も受け取らないが、
+    /// 次に update で成功/失敗が確定した時点で警告表示が同期される (成功時は post されず現状維持)。
+    private static func postRegistrationFailed(keyCode: UInt32, modifiers: UInt32) {
+        NotificationCenter.default.post(
+            name: .kuraHotKeyRegistrationFailed,
+            object: nil,
+            userInfo: ["keyCode": keyCode, "modifiers": modifiers]
+        )
     }
 
     private func unregisterHotKey() {

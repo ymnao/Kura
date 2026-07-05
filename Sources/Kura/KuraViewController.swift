@@ -173,7 +173,7 @@ final class KuraViewController: NSViewController {
     }
 
     /// 進行中の全 AppNode のメニュー詳細 scan が完了するまで待ち、すべて .items（成功）かを返す。
-    /// 折りたたみコミット前の判定に使う: いずれかが .failed/.notRunning なら cache 不完全のまま
+    /// 折りたたみコミット前の判定に使う: いずれかが .failed なら cache 不完全のまま
     /// folded すると蔵から操作できなくなるため、folded をキャンセルすべき。
     func waitForAllScansAndCheckSuccess() async -> Bool {
         let tasks = appNodes.compactMap { $0.scanTask }
@@ -183,7 +183,7 @@ final class KuraViewController: NSViewController {
         for node in appNodes {
             switch node.result {
             case .items: continue
-            case .failed, .notRunning, nil: return false
+            case .failed, nil: return false
             }
         }
         return true
@@ -328,8 +328,6 @@ extension KuraViewController {
         switch node.result {
         case nil:
             menu.addItem(disabledItem(title: "読込中…"))
-        case .notRunning:
-            menu.addItem(disabledItem(title: "起動していません"))
         case .failed(let reason):
             menu.addItem(disabledItem(title: "走査失敗: \(reason)"))
         case .items(let items) where items.isEmpty:
@@ -459,7 +457,10 @@ final class IconView: NSView, NSDraggingSource {
         // NSImageView を介さないので、cell が cursor rect を登録する経路がない。
         iconLayer.contents = app.icon
         iconLayer.contentsGravity = .resizeAspect
-        iconLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2.0
+        // init 時点では window が未確定なので暫定値 (Retina 想定の 2.0)。
+        // 実際の scale は viewDidMoveToWindow / viewDidChangeBackingProperties で
+        // window?.backingScaleFactor から取り直し、ディスプレイ変化にも追従する。
+        iconLayer.contentsScale = 2.0
         backgroundView.layer?.addSublayer(iconLayer)
 
         NSLayoutConstraint.activate([
@@ -514,9 +515,31 @@ final class IconView: NSView, NSDraggingSource {
 
     /// IconView が window に attach された時点で `resetCursorRects` を確実に呼ばせる。
     /// popover の中では cursor rect の自動再評価が走らないケースがあるため。
+    /// 同時に iconLayer の contentsScale を実際の window backing scale へ追従させる
+    /// (init 時点では window が無いので 2.0 の暫定値。ここが最初の反映点)。
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.invalidateCursorRects(for: self)
+        updateIconLayerScale()
+    }
+
+    /// backing scale (Retina 1x/2x) が変わった時に layer のスケールを追従させる。
+    /// CALayer 直描画 (NSImageView 不使用) を採用しているため、AppKit が自動でやる
+    /// backing 追従を自前で実装する必要がある (1x で作った layer を 2x ディスプレイで
+    /// 表示するとアイコンがぼやける。逆も然り)。
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateIconLayerScale()
+    }
+
+    /// 現在の window から backing scale を読み取り、必要なら iconLayer に反映する。
+    /// viewDidMoveToWindow (初回 window attach) と viewDidChangeBackingProperties
+    /// (ディスプレイ移動・解像度変更等) の両方から呼ばれる。
+    private func updateIconLayerScale() {
+        guard let scale = window?.backingScaleFactor else { return }
+        if iconLayer.contentsScale != scale {
+            iconLayer.contentsScale = scale
+        }
     }
 
     override func updateTrackingAreas() {

@@ -119,12 +119,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             name: .kuraPreferencesDidChange,
             object: nil
         )
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self,
-            selector: #selector(handleOtherAppActivated(_:)),
-            name: NSWorkspace.didActivateApplicationNotification,
-            object: nil
-        )
+        // NSWorkspace.didActivateApplicationNotification (他アプリ activate) は「popover 表示中に
+        // Cmd+Tab 等でフォーカスが移ったら閉じる」目的でしか使わないため、popover ライフサイクル
+        // (`startPopoverDismissMonitors` / `stopPopoverDismissMonitors`) に閉じ込めて登録する。
+        // アイドル時 (popover 閉) のコールバック発火をゼロにする狙い (ARCHITECTURE.md の
+        // 「アイドル CPU = 0%」の設計思想との整合)。
         // TCC のアクセシビリティ設定変更で post される分散通知。warmup scan (0.1/2/5/10s) を
         // 過ぎてから権限を許可したユーザーでも、popover を開かずに scan / foldOnLaunch 消化が
         // 走るようにする (イベント駆動、ポーリングなし)。
@@ -625,14 +624,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     // MARK: - 手動 close 制御（NSPopoverDelegate + 外クリック / 他アプリ activate 監視）
 
     func popoverDidShow(_ notification: Notification) {
-        startOutsideClickMonitor()
+        startPopoverDismissMonitors()
     }
 
     func popoverDidClose(_ notification: Notification) {
-        stopOutsideClickMonitor()
+        stopPopoverDismissMonitors()
     }
 
-    private func startOutsideClickMonitor() {
+    /// popover を閉じるための監視一式 (外クリック global monitor + 他アプリ activate 通知) を
+    /// popover 表示中だけ生かす。両者は同じライフサイクルなので付け外しを 1 箇所に集約する。
+    /// selector ベースの addObserver は (observer, selector, name) が同一でも重複登録されるため、
+    /// monitor の nil 判定を代表として使い、両方まとめて二重登録を防ぐ。
+    private func startPopoverDismissMonitors() {
         guard outsideClickMonitor == nil else { return }
         // global monitor は他アプリで発生したマウス押下のみ受け取る（自アプリの popover 内クリックは
         // 通常通り popover の view に届く）。popover 外のどこをクリックしても close するシンプルな挙動。
@@ -643,13 +646,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
                 self?.dismissPopover(reason: "outside click")
             }
         }
+        // 他アプリへのフォーカス移動 (Cmd+Tab 等、マウス経由でない切替) を拾う。
+        // global monitor と同じライフサイクルで付け外しし、アイドル時のコールバック発火を抑制。
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(handleOtherAppActivated(_:)),
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil
+        )
     }
 
-    private func stopOutsideClickMonitor() {
+    private func stopPopoverDismissMonitors() {
         if let monitor = outsideClickMonitor {
             NSEvent.removeMonitor(monitor)
             outsideClickMonitor = nil
         }
+        // removeObserver は登録がない状態でも安全 (no-op)。start と stop の呼び出しが不揃いに
+        // なった場合の残留 observer をここで確実にクリアするため無条件で呼ぶ。
+        NSWorkspace.shared.notificationCenter.removeObserver(
+            self,
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil
+        )
     }
 
     /// 他アプリへのフォーカス移動で popover を閉じる。global monitor だけだと「Cmd+Tab」など
