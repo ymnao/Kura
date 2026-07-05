@@ -465,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
                 self.dismissPopover(reason: "hover out")
             }
             // popover 上にいる場合は何もしない。popover から離れた時の再スケジュールは
-            // KuraViewController の `onMouseExitedPopover` 経由で `scheduleHoverCloseIfNeeded` が再度呼ばれる。
+            // KuraViewController の `onPopoverMouseExited` 経由で `scheduleHoverCloseIfNeeded` が再度呼ばれる。
         }
         hoverCloseWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
