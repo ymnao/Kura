@@ -432,7 +432,7 @@ privacy ポリシー (今後ログを足す際の判断基準):
 
 `foldTiming` は `.notice` で出しているので、
 `log show --last 7d --predicate 'subsystem == "io.github.ymnao.kura" AND category == "fold"' | grep foldTiming`
-で過去分を掘れる。並列化 (audit-2026-07/06) の要否判断はこの実測に基づいて行う。
+で過去分を掘れる。並列化 (audit-2026-07/06) の要否判断はこの実測基盤で実施し、**不採用**と結論した (詳細はスキャンタイミング節を参照)。
 
 ## ロードマップ
 

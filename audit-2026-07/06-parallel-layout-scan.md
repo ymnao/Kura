@@ -198,7 +198,7 @@ scanTask = Task.detached(priority: .userInitiated) { [weak self] in
 
 ## 実測結果と判定 (2026-07-05, 追記)
 
-**結論: 不採用。並列化には着手せず本 audit doc は閉じる。**
+**結論: 不採用。**
 
 ### 実測環境
 
@@ -216,9 +216,7 @@ scanTask = Task.detached(priority: .userInitiated) { [weak self] in
 
 `detail=` は全サンプル < 10ms で判定に無関係だったため省略。
 
-**全 13 サンプルで 200ms 超なし** (最悪ケースの auto fold ですら 21ms)。
-
-本 doc「着手前の判断基準」の閾値「常時 200ms 未満なら並列化不要」に完全該当。
+**全 13 サンプルが閾値 200ms を下回り (最悪 21ms)、本 doc「着手前の判断基準」の「常時 200ms 未満なら並列化不要」に該当。**
 
 ### 不採用の理由 (なぜ 200ms を超えないか)
 
@@ -241,7 +239,9 @@ cache hit ≒ 0ms で返る。audit doc が想定していた「無応答アプ�
 以下のいずれかが起きたら本 doc を再オープン検討:
 
 - pre-scan 効果が薄れた場合 (pre-scan 経路が変わって fold 時に初回 scan を走らせるようになった、
-  もしくは `foldOnLaunch` の auto fold で `layout=` が定常的に 200ms を超えるようになった、等)
+  もしくは `foldOnLaunch` の auto fold で `layout=` が定常的に 200ms を超えるようになった、等。
+  今回の実測でも最悪値 21ms が出たのは auto foldOnLaunch で、起動直後は warmup がまだ走り切っておらず
+  pre-scan 効果が薄いことが原因)
 - `NSStatusItem` を持つアプリの平均数が大幅に増え、直列 scan 自体が 200ms を超えるようになった場合
 
 再判定用の予測クエリ:
@@ -250,4 +250,4 @@ cache hit ≒ 0ms で返る。audit doc が想定していた「無応答アプ�
 /usr/bin/log show --last 7d --predicate 'subsystem == "io.github.ymnao.kura" AND category == "fold"' | grep foldTiming
 ```
 
-`.notice` レベルで persist されているため過去 7 日分を追跡可能 (PR [#39](https://github.com/ymnao/Kura/pull/39) で整備)。
+`.notice` レベルで persist されているため過去 7 日分を追跡可能。
