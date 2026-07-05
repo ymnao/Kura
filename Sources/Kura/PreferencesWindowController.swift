@@ -251,7 +251,14 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
             // 登録が再失敗すれば handleHotKeyRegistrationFailed が再表示する = 正しい状態収束。
             // 成功すれば消えたままで正しい状態のまま。
             self?.hotKeyWarningLabel.isHidden = true
+            // 値変更あり → setter が post して update 経路で register 試行。
+            // 同値 (登録失敗中の同キー再録音) → setter は skip なので明示 retry を要求。
+            // 分岐することで「失敗時に beep が 2 回鳴る」二重試行を防ぐ。
+            let wasSameKey = PreferencesStore.hotKey == newHotKey
             PreferencesStore.hotKey = newHotKey
+            if wasSameKey {
+                PreferencesStore.requestHotKeyRegistrationRetry()
+            }
         }
         self.hotKeyRecorder = recorder
 
@@ -469,8 +476,14 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
         // recorder.onChange と同じく、登録試行前に警告を消す。default キーの再登録も
         // 失敗すれば handleHotKeyRegistrationFailed が再表示する。
         hotKeyWarningLabel.isHidden = true
-        // 既定値が現在値と同じなら setter で post を skip するため、明示的に store の真値で UI も同期する。
+        // 既定値が現在値と異なる → setter が post して update 経路で register 試行。
+        // 同値 (起動時 default 登録失敗状態からの reset ボタン救済経路) → 明示 retry を要求。
+        // recorder.onChange と同じ分岐で二重試行を防ぐ。
+        let wasSameKey = PreferencesStore.hotKey == .default
         PreferencesStore.hotKey = .default
+        if wasSameKey {
+            PreferencesStore.requestHotKeyRegistrationRetry()
+        }
         reloadFromStore()
     }
 
