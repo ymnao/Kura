@@ -13,6 +13,7 @@ import AppKit
 final class PreferencesWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
     private var symbolPopUp: NSPopUpButton!
     private var foldOnLaunchCheckbox: NSButton!
+    private var openOnHoverCheckbox: NSButton!
     private var launchAtLoginCheckbox: NSButton!
     private var appsTableView: NSTableView!
     private var displayedApps: [DisplayedApp] = []
@@ -146,12 +147,17 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
                                     action: #selector(foldOnLaunchChanged(_:)))
         self.foldOnLaunchCheckbox = foldCheckbox
 
+        let hoverCheckbox = NSButton(checkboxWithTitle: "アイコンにポインタを乗せたときにポップオーバーを開く",
+                                     target: self,
+                                     action: #selector(openOnHoverChanged(_:)))
+        self.openOnHoverCheckbox = hoverCheckbox
+
         let launchCheckbox = NSButton(checkboxWithTitle: "Mac 起動時に Kura を自動で起動する",
                                       target: self,
                                       action: #selector(launchAtLoginChanged(_:)))
         self.launchAtLoginCheckbox = launchCheckbox
 
-        let stack = NSStackView(views: [symbolRow, foldCheckbox, launchCheckbox])
+        let stack = NSStackView(views: [symbolRow, foldCheckbox, hoverCheckbox, launchCheckbox])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
@@ -395,6 +401,7 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
             symbolPopUp.selectItem(at: idx)
         }
         foldOnLaunchCheckbox.state = PreferencesStore.foldOnLaunch ? .on : .off
+        openOnHoverCheckbox.state = PreferencesStore.openOnHover ? .on : .off
         launchAtLoginCheckbox.state = PreferencesStore.launchAtLogin ? .on : .off
         // hotKey は recorder の onChange 経路では recorder 側で先に self.hotKey が更新されているが、
         // 「デフォルトに戻す」ボタン経由や外部からの変更でも UI を真値に追従させる。
@@ -457,6 +464,10 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
 
     @objc private func foldOnLaunchChanged(_ sender: NSButton) {
         PreferencesStore.foldOnLaunch = (sender.state == .on)
+    }
+
+    @objc private func openOnHoverChanged(_ sender: NSButton) {
+        PreferencesStore.openOnHover = (sender.state == .on)
     }
 
     @objc private func launchAtLoginChanged(_ sender: NSButton) {

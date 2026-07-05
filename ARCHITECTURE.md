@@ -333,6 +333,27 @@ AppKit の cursor rect 評価は「カーソル位置の hit-test 結果 view」
 
 A 案（4 列グリッド）は「アプリ数が増えても popover 幅が固定」「最も軽量な見た目」「macOS ネイティブの NSMenu に動線が短く繋がる」を同時に満たす。
 
+### ホバーで popover を開く（オプトイン）
+
+環境設定「一般」タブの `openOnHover` を ON にすると、蔵アイコンにポインタを乗せるだけで popover が開く。デフォルトは OFF (クリックで開く従来動作)。設計方針の全量は [`audit-2026-07/10-hover-popover-feasibility.md`](audit-2026-07/10-hover-popover-feasibility.md) を参照。
+
+**実装手段**: `NSStatusItem.button` に `NSTrackingArea` を貼るだけ (公開 API のみ、権限不要)。`.activeAlways` で accessory app が非アクティブでも hover イベントが届く。設定 OFF なら tracking area 自体を貼らないので、ホバー経路のコストは完全にゼロ。
+
+`NSEvent.addGlobalMonitorForEvents(.mouseMoved)` はポインタ移動のたびに callback が発火する「常時イベント洪水」経路なので不採用。「アイドル CPU 0%」の設計原則と両立させるため tracking area 一択。
+
+**UX ルール**:
+
+- **意図遅延 (250ms)**: メニューバー右上を触りに行く途中で蔵の上を通過するケースを弾く。250ms 静止して初めて open。`mouseExited` が来たら pending open は cancel。
+- **close 猶予 (500ms)**: ボタン → popover に移動して読み、popover を離れて 500ms 経過で自動 close。判定は `NSEvent.mouseLocation` を popover/button の window frame に照合。
+- **D&D 中は閉じない**: `NSEvent.pressedMouseButtons & 0x1` で押下中を検出し、500ms ごとに再評価する。ドラッグでポインタが popover 外に出るケースを救う。
+- **クリック起点は自動 close しない**: `popoverOpenedByHover` フラグで開き方を記憶し、クリックで開いた popover は既存の手動 close 経路 (外クリック / 他アプリ activate / 再クリック) のみで閉じる。「ちょっと見る」= hover、「操作したい」= click の 2 モードが自然に共存する。
+
+**フォーカスを奪わない**: hover 経路の `popover.show` 後は `window?.makeKey()` を**呼ばない**。他アプリで文字入力中にメニューバーへポインタが掠っただけでキーフォーカスが飛ぶのは致命的な UX 破壊。popover 内をクリックすれば AppKit が必要に応じて key にする。
+
+**popover から離れた検知は root view の tracking area**: `KuraViewController.loadView` の root container を `PopoverRootView` (`NSView` subclass) に差し替え、`.mouseEnteredAndExited` の tracking area を root の visibleRect 全体に貼って `onMouseExited` closure を外へ転送する。この closure が AppDelegate 側で `scheduleHoverCloseIfNeeded` を再呼び出しし、close 判定を再走させる。
+
+⚠ `PopoverRootView` の tracking area options に `.cursorUpdate` を**絶対に入れない**こと。上記「カーソル制御の難所と結着」で成立している cursor rect / CursorlessLabel / hitTest の均衡を破壊し、popover 内で I-beam が出る症状が再発する。`.mouseEnteredAndExited` のみなら cursor 評価に影響しない。
+
 ## 環境設定 UI（v0.7 で実装）
 
 蔵アイコンのシンボル選択、起動時 fold 状態、Mac 起動時自動起動、対象アプリ除外リスト、ホットキーカスタマイズの 5 設定をユーザーが UI から変更できる。
