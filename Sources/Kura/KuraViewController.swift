@@ -47,6 +47,9 @@ final class KuraViewController: NSViewController {
     var onItemActivated: (() -> Void)?
     /// AppNode の並び替え完了時に呼ばれる。引数は新しい順序の bundleIdentifier 配列。
     var onReorder: (([String]) -> Void)?
+    /// ホバー open 時の「popover から離れたら閉じる」検知のため、root view の mouseExited を転送する。
+    /// `openOnHover` OFF の通常運用ではこの closure は AppDelegate 側で nil のまま。
+    var onMouseExitedPopover: (() -> Void)?
     weak var foldController: FoldController?
 
     /// IconView 間で共有する drag pasteboard 型。bundleIdentifier を string で乗せる。
@@ -72,11 +75,14 @@ final class KuraViewController: NSViewController {
     static let preferredPopoverHeight: CGFloat = 240
 
     override func loadView() {
-        let container = NSView(frame: NSRect(
+        let container = PopoverRootView(frame: NSRect(
             x: 0, y: 0,
             width: Self.preferredPopoverWidth,
             height: Self.preferredPopoverHeight
         ))
+        container.onMouseExited = { [weak self] in
+            self?.onMouseExitedPopover?()
+        }
 
         bannerContainer.wantsLayer = true
         bannerContainer.layer?.backgroundColor = NSColor.systemYellow.withAlphaComponent(0.15).cgColor
@@ -910,4 +916,49 @@ private func makeCursorlessLabel(_ string: String) -> NSTextField {
         object_setClass(cell, CursorlessLabelCell.self)
     }
     return label
+}
+
+/// popover の root container。ホバー open 時の「popover から離れたら閉じる」検知のため、
+/// mouseExited を closure で外へ転送する。
+/// ⚠ tracking area の options に `.cursorUpdate` を**絶対に入れない**こと。
+/// popover 内カーソル制御は cursor rect / CursorlessLabel / hitTest の均衡の上に成立している
+/// (ARCHITECTURE.md「カーソル制御の難所と結着」)。`.mouseEnteredAndExited` のみなら cursor 評価に影響しない。
+final class PopoverRootView: NSView {
+    var onMouseExited: (() -> Void)?
+    private var hoverTrackingArea: NSTrackingArea?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        installHoverTrackingArea()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    /// IconView.installTrackingArea と同じ理由で init からも updateTrackingAreas からも呼ぶ
+    /// (popover 内では updateTrackingAreas の初回呼び出しが必ずしも走らないため)。
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        installHoverTrackingArea()
+    }
+
+    private func installHoverTrackingArea() {
+        if let existing = hoverTrackingArea {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onMouseExited?()
+    }
 }

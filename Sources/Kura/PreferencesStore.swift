@@ -77,6 +77,7 @@ enum PreferencesStore {
     private enum Keys {
         static let symbolName       = "kura.symbol.name"
         static let foldOnLaunch     = "kura.foldOnLaunch"
+        static let openOnHover      = "kura.openOnHover"
         static let hotKeyKeyCode    = "kura.hotKey.keyCode"
         static let hotKeyModifiers  = "kura.hotKey.modifiers"
         static let hotKeyDisplay    = "kura.hotKey.display"
@@ -108,6 +109,18 @@ enum PreferencesStore {
         set {
             guard newValue != foldOnLaunch else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.foldOnLaunch)
+            NotificationCenter.default.post(name: .kuraPreferencesDidChange, object: nil)
+        }
+    }
+
+    /// 蔵アイコンへのホバーで popover を開くか。default false (クリックで開く従来動作)。
+    /// AppDelegate は `.kuraPreferencesDidChange` 受信時に tracking area を張り直す。
+    /// OFF なら tracking area 自体を貼らないので、ホバー経路のコストは完全にゼロ。
+    static var openOnHover: Bool {
+        get { UserDefaults.standard.bool(forKey: Keys.openOnHover) }
+        set {
+            guard newValue != openOnHover else { return }
+            UserDefaults.standard.set(newValue, forKey: Keys.openOnHover)
             NotificationCenter.default.post(name: .kuraPreferencesDidChange, object: nil)
         }
     }
