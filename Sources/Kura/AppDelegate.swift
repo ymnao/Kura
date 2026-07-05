@@ -434,7 +434,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         }
     }
 
-    @objc func mouseEntered(with event: NSEvent) {
+    /// NSTrackingArea の owner への配送は ObjC selector `mouseEntered:` で行われる。
+    /// AppDelegate は NSResponder 継承ではないため、Swift の機械的 selector 生成では
+    /// `mouseEntered(with:)` → `mouseEnteredWith:` になり AppKit からのメッセージに応答できない
+    /// (NSView 等での override はスーパークラスの selector を継承するので同名でも問題にならない)。
+    /// `@objc(mouseEntered:)` で ObjC selector を明示して一致させる。mouseExited も同様。
+    @objc(mouseEntered:)
+    func mouseEntered(with event: NSEvent) {
         // popover 側から button 上へ戻ってきた場合の close をキャンセル (「戻ったのに閉じる」を防ぐ)。
         hoverCloseWork?.cancel()
         // 過去の pending open を先に cancel してから新規 assign する。
@@ -459,7 +465,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
     }
 
-    @objc func mouseExited(with event: NSEvent) {
+    @objc(mouseExited:)
+    func mouseExited(with event: NSEvent) {
         hoverOpenWork?.cancel()
         scheduleHoverCloseIfNeeded()
     }
