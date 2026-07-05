@@ -229,7 +229,12 @@ final class KuraViewController: NSViewController {
     /// AppDelegate.updateHoverTracking から button 側と同一 lifecycle で制御されるため、
     /// `openOnHover` OFF なら popover 側でも tracking area 自体が存在せず、
     /// `mouseExited` 経路が完全に沈黙する (guard だけで抑えるより latent bandaid が消える)。
+    /// OFF かつ view 未ロード時は loadView を強制せずに早期 return する: 起動時の lazy 性
+    /// (openOnHover OFF ユーザーの起動パスに popover view 階層を作らない) を守る責務は
+    /// call site ではなくここに置く。`PopoverRootView.hoverEnabled` の初期値は false なので、
+    /// 後で初回クリック時にロードされた view は正しく OFF 状態で生まれる。
     func setHoverEnabled(_ enabled: Bool) {
+        guard enabled || isViewLoaded else { return }
         loadViewIfNeeded()
         (view as? PopoverRootView)?.hoverEnabled = enabled
     }
