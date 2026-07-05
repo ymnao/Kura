@@ -450,8 +450,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         guard !popover.isShown else { return }
         // 通過で開かないための意図遅延。250ms 後に「まだ hover している」なら開く。
         // (mouseExited が来たら cancel されるので「まだ hover している」は自動的に保証される)
+        // isCommittingFold はスケジュール時でなく発火時に判定する (250ms の間にコミットが
+        // 始まりうる)。コミット待機中の hover open は、setTargets が確定済みメニュー詳細
+        // cache をリセットして fold を誤ブロックさせるうえ、fold 操作直後に popover が
+        // ぬっと開くのは見た目にも不自然なので、受動トリガーである hover 側だけ抑止する
+        // (クリック open は明示操作なので許容し、waitForAllScansAndCheckSuccess の
+        // 再スナップショットが並走 setTargets を吸収する)。
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self, !self.popover.isShown,
+            guard let self = self, !self.popover.isShown, !self.isCommittingFold,
                   let button = self.statusItem.button else { return }
             self.popoverOpenedByHover = true
             self.popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)

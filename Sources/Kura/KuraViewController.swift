@@ -194,10 +194,20 @@ final class KuraViewController: NSViewController {
     /// 進行中の全 AppNode のメニュー詳細 scan が完了するまで待ち、すべて .items（成功）かを返す。
     /// 折りたたみコミット前の判定に使う: いずれかが .failed なら cache 不完全のまま
     /// folded すると蔵から操作できなくなるため、folded をキャンセルすべき。
+    /// await 中 (MainActor suspension point) に setTargets が並走して scanTask が
+    /// 差し替わりうる (コミット待機中のクリックによる popover open 等) ため、
+    /// スナップショットは pending がなくなるまで取り直す。1 回のスナップショットだと
+    /// 差し替え後の task を待たずに result == nil を読んで fold を誤ブロックする。
+    /// ラウンド上限は安全弁: 追加ラウンドが要るのは await 中に setTargets が走った時だけで
+    /// tight loop になる経路はなく、通常 1〜2 ラウンドで収束する。超過時は未確定 =
+    /// 失敗側 (fold ブロック) に倒れるだけで hang はしない。
     func waitForAllScansAndCheckSuccess() async -> Bool {
-        let tasks = appNodes.compactMap { $0.scanTask }
-        for task in tasks {
-            _ = await task.value
+        for _ in 0..<5 {
+            let tasks = appNodes.compactMap { $0.scanTask }
+            if tasks.isEmpty { break }
+            for task in tasks {
+                _ = await task.value
+            }
         }
         for node in appNodes {
             switch node.result {
