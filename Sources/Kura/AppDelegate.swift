@@ -567,7 +567,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
             let layoutMs = Double(layoutEnd.uptimeNanoseconds - foldStart.uptimeNanoseconds) / 1_000_000
             let detailMs = Double(detailEnd.uptimeNanoseconds - layoutEnd.uptimeNanoseconds) / 1_000_000
             let resultLabel = (layoutOk && detailScansOk) ? "ok" : "blocked"
-            Log.fold.info("foldTiming \(triggerLabel, privacy: .public) \(resultLabel, privacy: .public) layout=\(layoutMs)ms detail=\(detailMs)ms")
+            // .notice で出す (ディスク persist) — foldTiming は事後 `log show` で
+            // 実測傾向を追える必要があるため。info はメモリ滞在のみで再起動や
+            // 時間経過で消える (Log.swift のレベル別ポリシー参照)。
+            Log.fold.notice("foldTiming \(triggerLabel, privacy: .public) \(resultLabel, privacy: .public) layout=\(layoutMs)ms detail=\(detailMs)ms")
             guard layoutOk, detailScansOk else {
                 if !silent {
                     self.showFoldUnavailableAlert(layoutOk: layoutOk, detailOk: detailScansOk)

@@ -420,6 +420,18 @@ privacy ポリシー (今後ログを足す際の判断基準):
   で一時的にマスクを外す。恒久コードの privacy は緩めない。
 - 絞り込みは `log stream --predicate 'subsystem == "io.github.ymnao.kura"'`。
 
+レベル別ポリシー (詳細は `Sources/Kura/Log.swift` の docstring):
+
+| レベル | 永続化 | 用途 |
+|---|---|---|
+| `.debug` / `.info` | メモリのみ (稼働中の `log show --info` でしか見えない) | 開発時の詳細トレース |
+| `.notice` | ディスク persist | 事後追跡したい計測ログ (`foldTiming` など) |
+| `.warning` / `.error` / `.fault` | ディスク persist + Console.app 表示 | 異常系 |
+
+`foldTiming` は `.notice` で出しているので、
+`log show --last 7d --predicate 'subsystem == "io.github.ymnao.kura" AND category == "fold"' | grep foldTiming`
+で過去分を掘れる。並列化 (audit-2026-07/06) の要否判断はこの実測に基づいて行う。
+
 ## ロードマップ
 
 - **v0.4** (完了): セパレータ方式の折りたたみ実装（2 NSStatusItem）+ 右クリックメニューに「折りたたむ／展開する」追加 + 位置ベース対象スキャナ + 3 階層メニュー走査と単項目チェーン collapse + RegistrationStore 廃止
