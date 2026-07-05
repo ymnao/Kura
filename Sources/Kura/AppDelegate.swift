@@ -408,7 +408,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     private func updateHoverTracking() {
         let enabled = PreferencesStore.openOnHover
         let currentlyEnabled = (hoverTrackingArea != nil)
-        (popover.contentViewController as? KuraViewController)?.setHoverEnabled(enabled)
+        // OFF かつ view 未ロードなら loadView を強制しない (起動時の lazy 性を保つ)。
+        // PopoverRootView.hoverEnabled の初期値は false なので、未ロードの view に
+        // 「OFF」を伝える必要はない。ON になる時 / ロード済みの時だけ同期する。
+        if let vc = popover.contentViewController as? KuraViewController,
+           enabled || vc.isViewLoaded {
+            vc.setHoverEnabled(enabled)
+        }
         guard enabled != currentlyEnabled else { return }
         guard let button = statusItem.button else { return }
         if enabled {
