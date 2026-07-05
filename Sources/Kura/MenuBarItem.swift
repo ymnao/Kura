@@ -32,7 +32,6 @@ final class MenuBarItem: @unchecked Sendable {
 }
 
 enum ScanResult: @unchecked Sendable {
-    case notRunning
     case failed(String)
     case items([MenuBarItem])
 }

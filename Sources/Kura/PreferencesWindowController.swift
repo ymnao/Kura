@@ -19,6 +19,10 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
     /// 一覧の空状態メッセージ。AX 走査前 / 蔵対象アプリがない場合に表示する。
     private var appsEmptyLabel: NSTextField!
     private var hotKeyRecorder: HotKeyRecorderView!
+    /// ホットキー登録失敗の警告ラベル。HotKeyManager から
+    /// `.kuraHotKeyRegistrationFailed` を受けた時に表示し、次にユーザーが
+    /// キー録音 or 「デフォルトに戻す」した時、およびウィンドウ再表示 (showWindow) 時に隠す。
+    private var hotKeyWarningLabel: NSTextField!
     /// 起動していない除外アプリの icon を background で逆引きする Task。
     /// setScanResult が連続して呼ばれた際に前回をキャンセルする (#15)。
     private var lazyIconTask: Task<Void, Never>?
@@ -53,6 +57,15 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
             self,
             selector: #selector(handleScanCompleted(_:)),
             name: .kuraDidCompleteScan,
+            object: nil
+        )
+        // HotKeyManager が登録失敗を post した時に「ホットキー」タブへ警告を表示する。
+        // ウィンドウを閉じている間の post も届くが、warning は初期 hidden で
+        // buildHotKeyTab 経路の isHidden = false でしか出ないため観察可能な副作用はない。
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleHotKeyRegistrationFailed(_:)),
+            name: .kuraHotKeyRegistrationFailed,
             object: nil
         )
         // controller は window close で release されない (`isReleasedWhenClosed = false`) ため
@@ -232,7 +245,11 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
         let label = NSTextField(labelWithString: "折りたたみ／展開:")
 
         let recorder = HotKeyRecorderView(hotKey: PreferencesStore.hotKey)
-        recorder.onChange = { newHotKey in
+        recorder.onChange = { [weak self] newHotKey in
+            // 録音確定 → 登録試行の前に警告を消す。
+            // 登録が再失敗すれば handleHotKeyRegistrationFailed が再表示する = 正しい状態収束。
+            // 成功すれば消えたままで正しい状態のまま。
+            self?.hotKeyWarningLabel.isHidden = true
             PreferencesStore.hotKey = newHotKey
         }
         self.hotKeyRecorder = recorder
@@ -242,12 +259,22 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
         row.spacing = 8
         row.alignment = .centerY
 
+        // ホットキー登録失敗時の警告。HotKeyManager からの通知で isHidden = false に切り替える。
+        // 文言は具体的なキー名を出さない (userInfo に keyCode/modifiers はあるが、
+        // 表示用の "⌘F1" などへの変換は HotKeyRecorderView 側に閉じている)。
+        let warning = NSTextField(wrappingLabelWithString:
+            "⚠ このキーを OS に登録できませんでした。別の組み合わせを試してください。")
+        warning.font = .systemFont(ofSize: 11)
+        warning.textColor = .systemOrange
+        warning.isHidden = true
+        self.hotKeyWarningLabel = warning
+
         let resetButton = NSButton(title: "デフォルトに戻す (⌃⌥⌘K)",
                                    target: self,
                                    action: #selector(resetHotKey(_:)))
         resetButton.bezelStyle = .rounded
 
-        let stack = NSStackView(views: [row, resetButton])
+        let stack = NSStackView(views: [row, warning, resetButton])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
@@ -368,6 +395,10 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
         if let recorder = hotKeyRecorder, !recorder.isRecording {
             recorder.hotKey = PreferencesStore.hotKey
         }
+        // 警告ラベルの初期状態は「登録試行の結果」で決まる (recorder.onChange / resetHotKey が
+        // 試行前に hide、失敗通知が show)。reloadFromStore は登録試行のたびに resetHotKey 経由で
+        // 呼ばれるため、ここで isHidden = true にすると再表示された警告を即座に消してしまう。
+        // ウィンドウ再表示時のリセットは showWindow 側で担当する。
     }
 
     /// 単一行の除外状態を差分更新する。`onCheckChanged` callback が直接呼び出す経路で、
@@ -402,6 +433,12 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
         setScanResult(apps)
     }
 
+    /// 登録失敗通知を受けて警告ラベルを表示する。
+    @objc private func handleHotKeyRegistrationFailed(_ notification: Notification) {
+        hotKeyWarningLabel.isHidden = false
+        NSSound.beep()
+    }
+
     @objc private func symbolChanged(_ sender: NSPopUpButton) {
         guard let symbol = sender.selectedItem?.representedObject as? KuraSymbol else { return }
         PreferencesStore.symbol = symbol
@@ -425,6 +462,9 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
         if hotKeyRecorder?.isRecording == true {
             window?.makeFirstResponder(nil)
         }
+        // recorder.onChange と同じく、登録試行前に警告を消す。default キーの再登録も
+        // 失敗すれば handleHotKeyRegistrationFailed が再表示する。
+        hotKeyWarningLabel.isHidden = true
         // 既定値が現在値と同じなら setter で post を skip するため、明示的に store の真値で UI も同期する。
         PreferencesStore.hotKey = .default
         reloadFromStore()
@@ -432,6 +472,8 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
 
     override func showWindow(_ sender: Any?) {
         reloadFromStore()
+        // ウィンドウ再表示のタイミングで警告をリセット。閉じている間に届いた通知の残留を消す。
+        hotKeyWarningLabel.isHidden = true
         super.showWindow(sender)
         window?.makeKeyAndOrderFront(sender)
         // accessory app は通常 inactive なので、設定ウィンドウを開くときだけ前面に出す。
