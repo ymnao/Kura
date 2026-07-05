@@ -59,12 +59,20 @@ final class HotKeyManager {
     }
 
     /// 環境設定でホットキーが変更されたときに呼ぶ再登録経路。
-    /// 同値なら no-op（呼び出し側で差分判定不要）、変化があったら旧 ref を `UnregisterEventHotKey` で解除してから新 ref を登録する。
+    /// **登録成功中 (hotKeyRef != nil) かつ同値**なら no-op、それ以外は旧 ref を
+    /// `UnregisterEventHotKey` で解除してから新 ref を登録する。
+    /// 登録失敗中 (hotKeyRef == nil) の場合は同値でも再試行する:
+    /// PreferencesStore.hotKey に「同じキーを再録音」した経路 (setter が同値でも post する) で
+    /// 更新意図が届いた時に再登録できるようにするため。
     /// handler 自体は init 時のものを継続使用する。
     /// 旧 ref の解放に失敗しても新規登録は試みる（OS 側で残った場合でも、新規登録さえ成功すれば
     /// 自プロセスは新キーで反応する。Carbon は非排他登録なので旧キーが残っていても他害は限定的）。
     func update(keyCode: UInt32, modifiers: UInt32) {
-        guard current?.keyCode != keyCode || current?.modifiers != modifiers else { return }
+        if hotKeyRef != nil,
+           current?.keyCode == keyCode,
+           current?.modifiers == modifiers {
+            return
+        }
         unregisterHotKey()
         registerHotKey(keyCode: keyCode, modifiers: modifiers)
     }

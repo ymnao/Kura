@@ -142,7 +142,13 @@ enum PreferencesStore {
     ///         silent に上書きするより hotkey 機能を維持する方を優先する)。
     ///         display キー自体の欠落 (= 一度も保存されていない状態) は他フィールドと同じく
     ///         `.default` に倒す。
-    /// setter: 既存値と Equatable 比較し同値なら post を skip (foldOnLaunch / symbol と同じ流儀)。
+    /// setter: foldOnLaunch / symbol と違い**同値でも post する**。
+    ///         OS 登録が失敗した hotKey を「同じキーで再録音」した場合の再試行経路を確保するため。
+    ///         setter で skip すると `.kuraPreferencesDidChange` が飛ばず、
+    ///         `HotKeyManager.update` が呼ばれず、失敗中の登録を再試行できなくなる
+    ///         (警告だけ recorder.onChange で消えて登録は失敗のまま、というバグ)。
+    ///         同値時の再 post による副作用 (handlePreferencesDidChange 全体の再実行) は
+    ///         各購読処理が idempotent なので実害なし。
     ///         3 つの key を atomic に書き換える保証はないが、UserDefaults は最終的に flush されるので
     ///         次回読み込み時には揃って入っている前提でよい。
     static var hotKey: KuraHotKey {
@@ -165,7 +171,6 @@ enum PreferencesStore {
             )
         }
         set {
-            guard newValue != hotKey else { return }
             let defaults = UserDefaults.standard
             defaults.set(Int(newValue.keyCode), forKey: Keys.hotKeyKeyCode)
             defaults.set(Int(newValue.modifiers), forKey: Keys.hotKeyModifiers)
