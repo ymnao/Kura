@@ -68,6 +68,14 @@ final class KuraViewController: NSViewController {
     /// IconView 間で共有する drag pasteboard 型。bundleIdentifier を string で乗せる。
     static let dragType = NSPasteboard.PasteboardType("kura.appRow")
 
+    /// `waitForAllScansAndCheckSuccess` の再スナップショットラウンド上限。
+    /// 追加ラウンドが必要なのは await 中に setTargets が並走した時だけで tight loop に
+    /// なる経路はなく、通常 1〜2 ラウンドで収束する。この上限は理論上の安全弁で、
+    /// 超過時は未確定 = fold ブロック側に倒れるだけで hang はしない。
+    /// 同ファイル内の click 待ち retry (`for _ in 0..<3` in `handleIconClick`) とは
+    /// 目的が違う (click 側は無限ループ防止のハード上限、こちらは並走吸収の safety valve)。
+    private static let scanWaitMaxRounds = 5
+
     static let cellSize = NSSize(width: 44, height: 44)
     static let iconSize: CGFloat = 32
     static let columns = 4
@@ -198,11 +206,9 @@ final class KuraViewController: NSViewController {
     /// 差し替わりうる (コミット待機中のクリックによる popover open 等) ため、
     /// スナップショットは pending がなくなるまで取り直す。1 回のスナップショットだと
     /// 差し替え後の task を待たずに result == nil を読んで fold を誤ブロックする。
-    /// ラウンド上限は安全弁: 追加ラウンドが要るのは await 中に setTargets が走った時だけで
-    /// tight loop になる経路はなく、通常 1〜2 ラウンドで収束する。超過時は未確定 =
-    /// 失敗側 (fold ブロック) に倒れるだけで hang はしない。
+    /// ラウンド上限 (`scanWaitMaxRounds`) は安全弁: 上限値と意図の詳細は定数の doc を参照。
     func waitForAllScansAndCheckSuccess() async -> Bool {
-        for _ in 0..<5 {
+        for _ in 0..<Self.scanWaitMaxRounds {
             let tasks = appNodes.compactMap { $0.scanTask }
             if tasks.isEmpty { break }
             for task in tasks {
