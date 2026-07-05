@@ -60,8 +60,9 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
             object: nil
         )
         // HotKeyManager が登録失敗を post した時に「ホットキー」タブへ警告を表示する。
-        // ウィンドウを閉じている間の post も届くが、warning は初期 hidden で
-        // buildHotKeyTab 経路の isHidden = false でしか出ないため観察可能な副作用はない。
+        // ウィンドウを閉じている間の post も届くが、handleHotKeyRegistrationFailed 側で
+        // window?.isVisible ガードして beep / warning 更新を skip する
+        // (見えていない UI に対する副作用と唐突な beep を避ける)。
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleHotKeyRegistrationFailed(_:)),
@@ -395,10 +396,9 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
         if let recorder = hotKeyRecorder, !recorder.isRecording {
             recorder.hotKey = PreferencesStore.hotKey
         }
-        // 警告ラベルの初期状態は「登録試行の結果」で決まる (recorder.onChange / resetHotKey が
-        // 試行前に hide、失敗通知が show)。reloadFromStore は登録試行のたびに resetHotKey 経由で
-        // 呼ばれるため、ここで isHidden = true にすると再表示された警告を即座に消してしまう。
-        // ウィンドウ再表示時のリセットは showWindow 側で担当する。
+        // hotKeyWarningLabel の状態は登録試行フロー (recorder.onChange / resetHotKey) と
+        // 失敗通知で管理する。ここで isHidden を触ると resetHotKey → 失敗通知 →
+        // reloadFromStore の順で警告が即消える。ウィンドウ再表示時のリセットは showWindow が担当。
     }
 
     /// 単一行の除外状態を差分更新する。`onCheckChanged` callback が直接呼び出す経路で、
@@ -434,7 +434,11 @@ final class PreferencesWindowController: NSWindowController, NSTableViewDataSour
     }
 
     /// 登録失敗通知を受けて警告ラベルを表示する。
+    /// ウィンドウが見えていない間は隠れた UI 更新と唐突な beep のみが残るので早期 return する。
+    /// 再表示時 (showWindow) は isHidden = true でリセットするため、window 非表示中の失敗は
+    /// 「次に開いたときに真っさらな状態」となり、handleScanCompleted と同じ流儀に揃う。
     @objc private func handleHotKeyRegistrationFailed(_ notification: Notification) {
+        guard window?.isVisible == true else { return }
         hotKeyWarningLabel.isHidden = false
         NSSound.beep()
     }
