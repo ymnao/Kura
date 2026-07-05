@@ -345,10 +345,10 @@ A 案（4 列グリッド）は「アプリ数が増えても popover 幅が固�
 
 - **意図遅延 (250ms)**: メニューバー右上を触りに行く途中で蔵の上を通過するケースを弾く。250ms 静止して初めて open。`mouseExited` が来たら pending open は cancel。
 - **close 猶予 (500ms)**: ボタン → popover に移動して読み、popover を離れて 500ms 経過で自動 close。判定は `NSEvent.mouseLocation` を popover/button の window frame に照合。
-- **D&D 中は閉じない**: `NSEvent.pressedMouseButtons & 0x1` で押下中を検出し、500ms ごとに再評価する。ドラッグでポインタが popover 外に出るケースを救う。
-- **クリック起点は自動 close しない**: `popoverOpenedByHover` フラグで開き方を記憶し、クリックで開いた popover は既存の手動 close 経路 (外クリック / 他アプリ activate / 再クリック) のみで閉じる。「ちょっと見る」= hover、「操作したい」= click の 2 モードが自然に共存する。
+- **D&D 中は閉じない**: `KuraViewController.isPopoverDragActive` (IconView の `draggingSession(_:willBeginAt:)` / `endedAt:` で更新) で Kura 内 D&D を検出し、500ms ごとに再評価する。ドラッグでポインタが popover 外に出るケースを救う。`NSEvent.pressedMouseButtons` はグローバル bitmask で他アプリの drag も拾ってしまうため使わない。
+- **クリック起点は自動 close しない / hover 中のクリックは固定 (pin) に昇格**: `popoverOpenedByHover` フラグで開き方を記憶する。hover で開いた popover のアイコン再クリックは close ではなく「クリックで開いた扱い」への昇格 (フラグを false に + `makeKey()`) で、もう一度クリックすれば従来の toggle で閉じる。「ちょっと見る」= hover、「操作したい」= クリックで固定、の 2 モードが自然に共存する。クリックで開いた popover は従来通り明示 close 経路 (外クリック / 他アプリ activate / 再クリック) のみで閉じる。
 
-**フォーカスを奪わない**: hover 経路の `popover.show` 後は `window?.makeKey()` を**呼ばない**。他アプリで文字入力中にメニューバーへポインタが掠っただけでキーフォーカスが飛ぶのは致命的な UX 破壊。popover 内をクリックすれば AppKit が必要に応じて key にする。
+**フォーカスを奪わない**: hover 経路の `popover.show` 後は `window?.makeKey()` を**呼ばない**。他アプリで文字入力中にメニューバーへポインタが掠っただけでキーフォーカスが飛ぶのは致命的な UX 破壊。非 key window への最初のクリックが「window を key にするだけ」で吸われて 2 クリック必要になる問題は、`IconView.acceptsFirstMouse` を true にして 1 クリック目からメニューが開くようにする (HotKeyRecorderView と同じ対処)。
 
 **popover から離れた検知は root view の tracking area**: `KuraViewController.loadView` の root container を `PopoverRootView` (`NSView` subclass) に差し替え、`.mouseEnteredAndExited` の tracking area を root の visibleRect 全体に貼って `onMouseExited` closure を外へ転送する。この closure が AppDelegate 側で `scheduleHoverCloseIfNeeded` を再呼び出しし、close 判定を再走させる。
 

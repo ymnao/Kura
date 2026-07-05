@@ -434,7 +434,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         }
     }
 
-    @objc func mouseEntered(with event: NSEvent) {
+    /// NSTrackingArea の owner への配送は ObjC selector `mouseEntered:` で行われる。
+    /// AppDelegate は NSResponder 継承ではないため、Swift の機械的 selector 生成では
+    /// `mouseEntered(with:)` → `mouseEnteredWith:` になり AppKit からのメッセージに応答できない
+    /// (NSView 等での override はスーパークラスの selector を継承するので同名でも問題にならない)。
+    /// `@objc(mouseEntered:)` で ObjC selector を明示して一致させる。mouseExited も同様。
+    @objc(mouseEntered:)
+    func mouseEntered(with event: NSEvent) {
         // popover 側から button 上へ戻ってきた場合の close をキャンセル (「戻ったのに閉じる」を防ぐ)。
         hoverCloseWork?.cancel()
         // 過去の pending open を先に cancel してから新規 assign する。
@@ -459,7 +465,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
     }
 
-    @objc func mouseExited(with event: NSEvent) {
+    @objc(mouseExited:)
+    func mouseExited(with event: NSEvent) {
         hoverOpenWork?.cancel()
         scheduleHoverCloseIfNeeded()
     }
@@ -597,7 +604,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         // (showContextMenu と対称、popoverDidClose とも重なるが冗長で害はない)。
         hoverOpenWork?.cancel()
         if popover.isShown {
-            popover.performClose(sender)
+            if popoverOpenedByHover {
+                // hover で開いた popover へのクリックは「閉じる」ではなく「固定 (pin)」に昇格する。
+                // audit doc の設計意図「ちょっと見るだけ = hover / 操作したい = クリックで固定」の後半。
+                // 以降は click-open と同じ扱い: hover-out で自動 close しない、もう一度クリックで close。
+                popoverOpenedByHover = false
+                hoverCloseWork?.cancel()
+                // クリックは明示操作なのでフォーカスを取ってよい (click-open 経路と同じ)。
+                popover.contentViewController?.view.window?.makeKey()
+            } else {
+                popover.performClose(sender)
+            }
         } else {
             // クリック起点なので hover 由来の自動 close を発火させない。
             // (openOnHover OFF なら常に false のまま = 現行挙動と同じ)
