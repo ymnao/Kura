@@ -348,7 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         vc.onItemActivated = { [weak self] in
             self?.dismissPopover(reason: "menu item activated")
         }
-        vc.onMouseExitedPopover = { [weak self] in
+        vc.onPopoverMouseExited = { [weak self] in
             // ホバー open 時の「popover から離れたら閉じる」検知。
             // クリック起点で開いた popover では popoverOpenedByHover=false なので中で自己 return する。
             self?.scheduleHoverCloseIfNeeded()
@@ -387,35 +387,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
 
     // MARK: - ホバーで popover を開く (openOnHover)
     //
-    // 設計方針は audit-2026-07/10-hover-popover-feasibility.md を参照。要点:
-    // - `NSTrackingArea` を statusItem.button に貼るだけ (公開 API のみ、権限不要)。
-    // - `.activeAlways` で accessory app が非アクティブでも hover イベントが届く。
-    // - `openOnHover` OFF なら tracking area 自体を貼らない = 完全にゼロコスト。
-    // - 意図遅延 250ms で「通過」開閉を防ぐ。close 猶予 500ms + button/popover 上判定で
-    //   「読みに popover に入ってから閉じる」を成立させる。
-    // - ホバー open では `makeKey()` を呼ばない (他アプリで入力中にフォーカスを奪わない)。
-    // - クリックで開いた popover は従来通り明示 close 経路 (外クリック等) のみで閉じる。
+    // 設計方針・UX ルール・非採用案は audit-2026-07/10-hover-popover-feasibility.md と
+    // ARCHITECTURE.md「ホバーで popover を開く」節に集約。個別処置の理由は各行のコメントに書く。
 
-    /// `openOnHover` の現在値に応じて statusItem.button の tracking area を張り直す。
-    /// 冪等: 既存 area があれば剥がしてから再登録する。設定 ON/OFF の即時反映用。
+    /// `openOnHover` の現在値に応じて button 側と popover root 側の tracking area を張り直す。
+    /// 冪等: 既存 area があれば剥がしてから、ON なら再登録する。設定の即時反映用。
+    /// button 側と popover 側を同一 lifecycle で切り替えることで、OFF 時は popover root の
+    /// `mouseExited` 経路も完全に沈黙する (guard 頼みの latent bandaid を残さない)。
     private func updateHoverTracking() {
-        guard let button = statusItem.button else { return }
-        if let area = hoverTrackingArea {
-            button.removeTrackingArea(area)
-            hoverTrackingArea = nil
+        let enabled = PreferencesStore.openOnHover
+        if let button = statusItem.button {
+            if let area = hoverTrackingArea {
+                button.removeTrackingArea(area)
+                hoverTrackingArea = nil
+            }
+            if enabled {
+                // .inVisibleRect: fold 状態でアイコン (title/image) が変わって button 幅が変化しても追従。
+                // owner = self: NSTrackingArea の owner は NSResponder 継承である必要はなく、
+                // mouseEntered/mouseExited を実装した NSObject でよい (AppDelegate は @objc 実装)。
+                let area = NSTrackingArea(
+                    rect: .zero,
+                    options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
+                    owner: self,
+                    userInfo: nil
+                )
+                button.addTrackingArea(area)
+                hoverTrackingArea = area
+            }
         }
-        guard PreferencesStore.openOnHover else { return }
-        // .inVisibleRect: fold 状態でアイコン (title/image) が変わって button 幅が変化しても追従。
-        // owner = self: NSTrackingArea の owner は NSResponder 継承である必要はなく、
-        // mouseEntered/mouseExited を実装した NSObject でよい (AppDelegate は @objc 実装)。
-        let area = NSTrackingArea(
-            rect: .zero,
-            options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        button.addTrackingArea(area)
-        hoverTrackingArea = area
+        (popover.contentViewController as? KuraViewController)?.setHoverEnabled(enabled)
     }
 
     @objc func mouseEntered(with event: NSEvent) {

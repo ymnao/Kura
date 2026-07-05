@@ -47,9 +47,10 @@ final class KuraViewController: NSViewController {
     var onItemActivated: (() -> Void)?
     /// AppNode の並び替え完了時に呼ばれる。引数は新しい順序の bundleIdentifier 配列。
     var onReorder: (([String]) -> Void)?
-    /// ホバー open 時の「popover から離れたら閉じる」検知のため、root view の mouseExited を転送する。
-    /// `openOnHover` OFF の通常運用ではこの closure は AppDelegate 側で nil のまま。
-    var onMouseExitedPopover: (() -> Void)?
+    /// root view (`PopoverRootView`) の `mouseExited` を上へ転送する。
+    /// AppDelegate 側の hover close 判定に使う。「hover」の政策語彙は AppDelegate に閉じ、
+    /// VC 側は「popover から出た」という事実のみを渡す。
+    var onPopoverMouseExited: (() -> Void)?
     weak var foldController: FoldController?
 
     /// IconView 間で共有する drag pasteboard 型。bundleIdentifier を string で乗せる。
@@ -81,7 +82,7 @@ final class KuraViewController: NSViewController {
             height: Self.preferredPopoverHeight
         ))
         container.onMouseExited = { [weak self] in
-            self?.onMouseExitedPopover?()
+            self?.onPopoverMouseExited?()
         }
 
         bannerContainer.wantsLayer = true
@@ -193,6 +194,15 @@ final class KuraViewController: NSViewController {
             }
         }
         return true
+    }
+
+    /// popover root view の hover 監視 (tracking area) を install / uninstall する。
+    /// AppDelegate.updateHoverTracking から button 側と同一 lifecycle で制御されるため、
+    /// `openOnHover` OFF なら popover 側でも tracking area 自体が存在せず、
+    /// `mouseExited` 経路が完全に沈黙する (guard だけで抑えるより latent bandaid が消える)。
+    func setHoverEnabled(_ enabled: Bool) {
+        loadViewIfNeeded()
+        (view as? PopoverRootView)?.hoverEnabled = enabled
     }
 
     /// AppDelegate から「これを表示せよ」と渡される。VC は scan しない。
@@ -923,13 +933,24 @@ private func makeCursorlessLabel(_ string: String) -> NSTextField {
 /// ⚠ tracking area の options に `.cursorUpdate` を**絶対に入れない**こと。
 /// popover 内カーソル制御は cursor rect / CursorlessLabel / hitTest の均衡の上に成立している
 /// (ARCHITECTURE.md「カーソル制御の難所と結着」)。`.mouseEnteredAndExited` のみなら cursor 評価に影響しない。
+///
+/// tracking area は `hoverEnabled` が true のときのみ install する。AppDelegate の button 側と同じ
+/// lifecycle で ON/OFF される: `openOnHover` OFF なら tracking area 自体が存在せず mouseExited が
+/// 発火しない (「guard だけで抑える」より latent bandaid を残さない)。
 final class PopoverRootView: NSView {
     var onMouseExited: (() -> Void)?
+    /// hover 監視の有効化フラグ。setter で tracking area を install / remove する (idempotent)。
+    var hoverEnabled: Bool = false {
+        didSet {
+            guard hoverEnabled != oldValue else { return }
+            reinstallHoverTrackingArea()
+        }
+    }
     private var hoverTrackingArea: NSTrackingArea?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        installHoverTrackingArea()
+        reinstallHoverTrackingArea()
     }
 
     @available(*, unavailable)
@@ -941,13 +962,15 @@ final class PopoverRootView: NSView {
     /// (popover 内では updateTrackingAreas の初回呼び出しが必ずしも走らないため)。
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        installHoverTrackingArea()
+        reinstallHoverTrackingArea()
     }
 
-    private func installHoverTrackingArea() {
+    private func reinstallHoverTrackingArea() {
         if let existing = hoverTrackingArea {
             removeTrackingArea(existing)
+            hoverTrackingArea = nil
         }
+        guard hoverEnabled else { return }
         let area = NSTrackingArea(
             rect: .zero,
             options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
