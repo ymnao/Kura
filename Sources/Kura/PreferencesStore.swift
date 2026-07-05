@@ -142,13 +142,10 @@ enum PreferencesStore {
     ///         silent に上書きするより hotkey 機能を維持する方を優先する)。
     ///         display キー自体の欠落 (= 一度も保存されていない状態) は他フィールドと同じく
     ///         `.default` に倒す。
-    /// setter: foldOnLaunch / symbol と違い**同値でも post する**。
-    ///         OS 登録が失敗した hotKey を「同じキーで再録音」した場合の再試行経路を確保するため。
-    ///         setter で skip すると `.kuraPreferencesDidChange` が飛ばず、
-    ///         `HotKeyManager.update` が呼ばれず、失敗中の登録を再試行できなくなる
-    ///         (警告だけ recorder.onChange で消えて登録は失敗のまま、というバグ)。
-    ///         同値時の再 post による副作用 (handlePreferencesDidChange 全体の再実行) は
-    ///         各購読処理が idempotent なので実害なし。
+    /// setter: 既存値と Equatable 比較し同値なら post を skip (foldOnLaunch / symbol と同じ流儀)。
+    ///         「登録失敗した hotKey を同じキーで再録音」経路の再試行は
+    ///         `requestHotKeyRegistrationRetry()` から明示的に post する
+    ///         (setter の同値 skip を破らないため)。
     ///         3 つの key を atomic に書き換える保証はないが、UserDefaults は最終的に flush されるので
     ///         次回読み込み時には揃って入っている前提でよい。
     static var hotKey: KuraHotKey {
@@ -171,11 +168,21 @@ enum PreferencesStore {
             )
         }
         set {
+            guard newValue != hotKey else { return }
             let defaults = UserDefaults.standard
             defaults.set(Int(newValue.keyCode), forKey: Keys.hotKeyKeyCode)
             defaults.set(Int(newValue.modifiers), forKey: Keys.hotKeyModifiers)
             defaults.set(newValue.display, forKey: Keys.hotKeyDisplay)
             NotificationCenter.default.post(name: .kuraPreferencesDidChange, object: nil)
         }
+    }
+
+    /// hotKey の値は変えずに `.kuraPreferencesDidChange` だけを post する。
+    /// 用途: OS 登録が失敗した hotKey を「同じキーで再録音」した場合、setter は同値 skip で
+    /// 何もしないため、UI 側 (recorder.onChange) がこの API を明示的に呼ぶことで
+    /// AppDelegate → HotKeyManager.update への再登録要求を届ける。
+    /// HotKeyManager.update 側は `hotKeyRef == nil` (失敗中) なら同値でも再登録を試行する。
+    static func requestHotKeyRegistrationRetry() {
+        NotificationCenter.default.post(name: .kuraPreferencesDidChange, object: nil)
     }
 }

@@ -37,7 +37,8 @@ final class HotKeyManager {
     /// 登録失敗時は nil のまま（次回 update で再試行可能）。
     private var hotKeyRef: EventHotKeyRef?
     /// 現在 (もしくは直近に試みた) (keyCode, modifiers)。`update` 内の差分判定に使う。
-    /// 登録失敗時も新値で更新するので、同じ値で繰り返し失敗を試行しない（別キーに変えれば再試行可能）。
+    /// 登録失敗時も新値で更新する。`update` 内で `hotKeyRef == nil` (登録失敗中) なら同値でも再試行する経路があるので、
+    /// 「同じキーを再録音」した際もリトライ可能。別キーへの変更は差分判定で常に再登録が走る。
     /// `.kuraPreferencesDidChange` は symbol / foldOnLaunch / appExclusion などホットキー以外でも飛んでくるため、
     /// 「無関係な通知で毎回 RegisterEventHotKey を叩く」コストを HotKeyManager 自身が吸収する責務を持つ。
     /// keyCode と modifiers は常に揃って更新するので tuple optional として 1 つの状態にまとめる
