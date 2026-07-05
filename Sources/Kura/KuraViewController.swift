@@ -52,15 +52,30 @@ final class KuraViewController: NSViewController {
     /// VC 側は「popover から出た」という事実のみを渡す。
     var onPopoverMouseExited: (() -> Void)?
     /// popover 内で IconView の D&D セッションが active か。
-    /// `IconView.draggingSession(_:willBeginAt:)` / `endedAt:` で更新される。
+    /// `IconView.draggingSession(_:willBeginAt:)` / `endedAt:` で更新される (IconView は同一 file 内の
+    /// 別 class なので `private(set)` では set 不可、`fileprivate(set)` で同ファイル内書き込みを許可)。
     /// AppDelegate.scheduleHoverCloseIfNeeded が「Kura 内 D&D 中は close 抑止」判定に使う
     /// (以前は `NSEvent.pressedMouseButtons` を使っていたが、他アプリの drag もグローバル bitmask
     /// で拾ってしまい popover が意図せず居座る問題があった)。
-    var isPopoverDragActive: Bool = false
+    fileprivate(set) var isPopoverDragActive: Bool = false
+    /// popover 内のアイコンクリックで開いた NSMenu が追跡中 (popUp がブロック中) か。
+    /// AppDelegate.scheduleHoverCloseIfNeeded が「メニュー操作中は close 抑止」判定に使う
+    /// (isPopoverDragActive と同じ保護パターン)。メニューが popover 枠外へ伸びると
+    /// PopoverRootView の mouseExited が発火するが、メニュー操作は popover への能動的な
+    /// 関与なので、ここで自動 close するとメニューごと popover が消えてしまう。
+    private(set) var isMenuTrackingActive: Bool = false
     weak var foldController: FoldController?
 
     /// IconView 間で共有する drag pasteboard 型。bundleIdentifier を string で乗せる。
     static let dragType = NSPasteboard.PasteboardType("kura.appRow")
+
+    /// `waitForAllScansAndCheckSuccess` の再スナップショットラウンド上限。
+    /// 追加ラウンドが必要なのは await 中に setTargets が並走した時だけで tight loop に
+    /// なる経路はなく、通常 1〜2 ラウンドで収束する。この上限は理論上の安全弁で、
+    /// 超過時は未確定 = fold ブロック側に倒れるだけで hang はしない。
+    /// 同ファイル内の click 待ち retry (`for _ in 0..<3` in `handleIconClick`) とは
+    /// 目的が違う (click 側は無限ループ防止のハード上限、こちらは並走吸収の safety valve)。
+    private static let scanWaitMaxRounds = 5
 
     static let cellSize = NSSize(width: 44, height: 44)
     static let iconSize: CGFloat = 32
@@ -188,10 +203,18 @@ final class KuraViewController: NSViewController {
     /// 進行中の全 AppNode のメニュー詳細 scan が完了するまで待ち、すべて .items（成功）かを返す。
     /// 折りたたみコミット前の判定に使う: いずれかが .failed なら cache 不完全のまま
     /// folded すると蔵から操作できなくなるため、folded をキャンセルすべき。
+    /// await 中 (MainActor suspension point) に setTargets が並走して scanTask が
+    /// 差し替わりうる (コミット待機中のクリックによる popover open 等) ため、
+    /// スナップショットは pending がなくなるまで取り直す。1 回のスナップショットだと
+    /// 差し替え後の task を待たずに result == nil を読んで fold を誤ブロックする。
+    /// ラウンド上限 (`scanWaitMaxRounds`) は安全弁: 上限値と意図の詳細は定数の doc を参照。
     func waitForAllScansAndCheckSuccess() async -> Bool {
-        let tasks = appNodes.compactMap { $0.scanTask }
-        for task in tasks {
-            _ = await task.value
+        for _ in 0..<Self.scanWaitMaxRounds {
+            let tasks = appNodes.compactMap { $0.scanTask }
+            if tasks.isEmpty { break }
+            for task in tasks {
+                _ = await task.value
+            }
         }
         for node in appNodes {
             switch node.result {
@@ -243,6 +266,7 @@ final class KuraViewController: NSViewController {
         }
         let iconViews = appNodes.map { node -> IconView in
             let v = IconView(app: node.app)
+            v.dragStateOwner = self
             v.onClick = { [weak self] tapped in
                 self?.handleIconClick(view: tapped)
             }
@@ -341,6 +365,11 @@ extension KuraViewController {
         let menu = buildMenu(for: node, folded: folded)
         // セル直下に NSMenu を popUp。popover は閉じない。
         let location = NSPoint(x: 0, y: view.bounds.maxY + 2)
+        // popUp はメニューが閉じるまで同期ブロックするが、その間も GCD main queue の
+        // hover close work は nested run loop (common modes) で発火する。フラグを立てて
+        // close を見送らせ、メニュー操作中に popover ごと閉じられるのを防ぐ。
+        isMenuTrackingActive = true
+        defer { isMenuTrackingActive = false }
         menu.popUp(positioning: nil, at: location, in: view)
     }
 
@@ -444,6 +473,12 @@ final class IconView: NSView, NSDraggingSource {
     /// ドラッグ開始時のコールバック。VC 側で「scan 待ち中の click menu request」を invalidate するために
     /// 使う（D&D は別操作なので、その時点で pending な click は捨てるべき）。
     var onDragStart: ((IconView) -> Void)?
+    /// D&D 状態 (isPopoverDragActive) の通知先。setTargets での生成時に設定される。
+    /// `window?.contentViewController` 経由の動的 lookup だと、ドラッグ中に scan 完了で
+    /// grid が再構築 (IconView 総入れ替え) された場合、hierarchy から外れた旧 view への
+    /// `draggingSession(_:endedAt:)` で window が nil になり、reset だけが空振りして
+    /// フラグが true で取り残される (hover 自動 close が沈黙し続ける)。
+    weak var dragStateOwner: KuraViewController?
 
     private let backgroundView = NSView()
     /// アプリアイコン描画用 layer。`NSImageView` を経由しないことで cell の cursor rect 経路を排除する。
@@ -670,8 +705,9 @@ final class IconView: NSView, NSDraggingSource {
             closedHandPushed = true
         }
         // hover close 判定 (AppDelegate.scheduleHoverCloseIfNeeded) に「Kura 内 D&D 中」を伝える。
-        // window?.contentViewController 経由で KuraViewController に到達 (直接参照は持たない設計)。
-        (self.window?.contentViewController as? KuraViewController)?.isPopoverDragActive = true
+        // dragStateOwner (weak) 経由: window lookup だとドラッグ中の grid 再構築で
+        // endedAt: 時に window が nil になり reset が空振りする (プロパティの doc 参照)。
+        dragStateOwner?.isPopoverDragActive = true
     }
 
     func draggingSession(_ session: NSDraggingSession,
@@ -682,7 +718,7 @@ final class IconView: NSView, NSDraggingSource {
             NSCursor.pop()
             closedHandPushed = false
         }
-        (self.window?.contentViewController as? KuraViewController)?.isPopoverDragActive = false
+        dragStateOwner?.isPopoverDragActive = false
     }
 }
 

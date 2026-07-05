@@ -450,8 +450,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         guard !popover.isShown else { return }
         // 通過で開かないための意図遅延。250ms 後に「まだ hover している」なら開く。
         // (mouseExited が来たら cancel されるので「まだ hover している」は自動的に保証される)
+        // isCommittingFold はスケジュール時でなく発火時に判定する (250ms の間にコミットが
+        // 始まりうる)。コミット待機中の hover open は、setTargets が確定済みメニュー詳細
+        // cache をリセットして fold を誤ブロックさせるうえ、fold 操作直後に popover が
+        // ぬっと開くのは見た目にも不自然なので、受動トリガーである hover 側だけ抑止する
+        // (クリック open は明示操作なので許容し、waitForAllScansAndCheckSuccess の
+        // 再スナップショットが並走 setTargets を吸収する)。
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self, !self.popover.isShown,
+            guard let self = self, !self.popover.isShown, !self.isCommittingFold,
                   let button = self.statusItem.button else { return }
             self.popoverOpenedByHover = true
             self.popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -479,11 +485,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         hoverCloseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self = self, self.popover.isShown, self.popoverOpenedByHover else { return }
-            // Kura 内 D&D 中 (popover のアイコン並び替え) は閉じない。KuraViewController に問い合わせる
-            // (以前は NSEvent.pressedMouseButtons を使っていたが、他アプリの drag もグローバル bitmask で
-            // 拾ってしまい popover が意図せず居座る問題があった)。
-            if let vc = self.popover.contentViewController as? KuraViewController, vc.isPopoverDragActive {
-                self.scheduleHoverCloseIfNeeded()   // drag 終了まで 500ms ごとに再評価
+            // Kura 内 D&D 中 (popover のアイコン並び替え) と popover 発の NSMenu 追跡中は閉じない。
+            // KuraViewController に問い合わせる (以前は NSEvent.pressedMouseButtons を使っていたが、
+            // 他アプリの drag もグローバル bitmask で拾ってしまい popover が意図せず居座る問題があった)。
+            // メニュー追跡は popover への能動的な関与であり、メニューが popover 枠外へ伸びて
+            // mouseExited が発火していても close してはならない (メニューごと消えてしまう)。
+            if let vc = self.popover.contentViewController as? KuraViewController,
+               vc.isPopoverDragActive || vc.isMenuTrackingActive {
+                self.scheduleHoverCloseIfNeeded()   // drag / メニュー追跡終了まで 500ms ごとに再評価
                 return
             }
             let mouse = NSEvent.mouseLocation   // スクリーン座標 (左下原点)
