@@ -245,8 +245,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         // 除外リスト変更時に popover の表示を再フィルタで更新する (scan は走らせない)。
         // 通常は環境設定がフォアグラウンドで popover は閉じているが、開いていれば即時反映する。
         // 他キー (symbol/foldOnLaunch/launchAtLogin/hotKey) からも通知が飛ぶが filter のみで idempotent。
+        // folded 中でも安全: setTargets は folded 時に cache を温存し表示だけ差し替える
+        // (KuraViewController.setTargets の folded 分岐、および applyScanResult 側の
+        // !isFolded guard「folded 中の scan 結果は信用できない」とは独立の判断)。
         recomputeVisibleApps()
-        if !isFolded, popover.isShown, let vc = popover.contentViewController as? KuraViewController {
+        if popover.isShown, let vc = popover.contentViewController as? KuraViewController {
             vc.setTargets(visibleApps)
         }
         // openOnHover のトグルを即時反映する (再起動不要)。tracking area の付け外しは idempotent。
@@ -408,6 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     private func updateHoverTracking() {
         let enabled = PreferencesStore.openOnHover
         let currentlyEnabled = (hoverTrackingArea != nil)
+        // lazy 判断は setHoverEnabled 内 — call site は無条件で良い。
         (popover.contentViewController as? KuraViewController)?.setHoverEnabled(enabled)
         guard enabled != currentlyEnabled else { return }
         guard let button = statusItem.button else { return }
