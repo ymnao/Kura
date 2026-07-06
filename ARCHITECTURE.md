@@ -186,6 +186,10 @@ Carbon `RegisterEventHotKey` は deprecated ではなく、macOS 14 でも安定
 
 `AppDelegate.handlePreferencesDidChange` は symbol / foldOnLaunch / appExclusion / hotKey すべての変更で同じ `.kuraPreferencesDidChange` を受け取るが、AppDelegate 側では差分判定を持たず単に `hotKeyManager?.update(...)` を呼ぶだけ。差分判定は `HotKeyManager.update` 内部の `currentKeyCode`/`currentModifiers` 比較で行う（同値時は早期 return で `UnregisterEventHotKey` / `RegisterEventHotKey` を叩かない）。「再登録の状態管理」を HotKeyManager に閉じ込めて、AppDelegate が hotKey の前回値を覚えておく必要をなくす設計。
 
+### Notification.Name の責務分離（v1.0）
+
+`.kuraPreferencesDidChange` のような汎用「値が変わった」通知に retry 意図など副作用を相乗りさせない。Carbon 側でホットキー登録が一時失敗した場合の retry は、専用 `.kuraHotKeyRegistrationRetryRequested` を post する。汎用通知に相乗りさせると無関係な設定変更でも retry パスが走り、状態機械が読みにくくなる ([PR #41](https://github.com/ymnao/Kura/pull/41))。
+
 ## 並び替え永続化（v0.6 で実装）
 
 popover 内に表示される蔵対象アプリの **並び順を D&D で並び替え、UserDefaults に永続化** する。menubar 上の物理位置はそのまま（他アプリの NSStatusItem は移動できないため）、popover 上の表示順だけをユーザー指定順に固定する。
@@ -355,6 +359,8 @@ A 案（4 列グリッド）は「アプリ数が増えても popover 幅が固�
 **popover から離れた検知は root view の tracking area**: `KuraViewController.loadView` の root container を `PopoverRootView` (`NSView` subclass) に差し替え、`.mouseEnteredAndExited` の tracking area を root の visibleRect 全体に貼って `onMouseExited` closure を外へ転送する。この closure が AppDelegate 側で `scheduleHoverCloseIfNeeded` を再呼び出しし、close 判定を再走させる。
 
 ⚠ `PopoverRootView` の tracking area options に `.cursorUpdate` を**絶対に入れない**こと。上記「カーソル制御の難所と結着」で成立している cursor rect / CursorlessLabel / hitTest の均衡を破壊し、popover 内で I-beam が出る症状が再発する。`.mouseEnteredAndExited` のみなら cursor 評価に影響しない。
+
+⚠ tracking area の owner を **非 NSResponder** (例: `AppDelegate`) にする場合、`func mouseEntered(with:)` には `@objc(mouseEntered:)` を明示的に付ける。Swift の `@objc` は暗黙変換で `mouseEnteredWith:` selector を生成することがあり、AppKit が呼ぶ `mouseEntered:` と食い違って silent 不動作になる (ビルドは通るので実機確認まで気付けない、[PR #43](https://github.com/ymnao/Kura/pull/43))。
 
 ## 環境設定 UI（v0.7 で実装）
 
