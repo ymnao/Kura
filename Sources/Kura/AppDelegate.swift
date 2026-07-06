@@ -411,9 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     private func updateHoverTracking() {
         let enabled = PreferencesStore.openOnHover
         let currentlyEnabled = (hoverTrackingArea != nil)
-        // setHoverEnabled は内部で「OFF かつ view 未ロードなら loadView を強制しない」ため
-        // 起動時 lazy 性 (openOnHover OFF ユーザーの起動パスに popover view を作らない) は
-        // callee 側で担保される。call site は無条件に伝えるだけで良い。
+        // lazy 判断は setHoverEnabled 内 — call site は無条件で良い。
         (popover.contentViewController as? KuraViewController)?.setHoverEnabled(enabled)
         guard enabled != currentlyEnabled else { return }
         guard let button = statusItem.button else { return }
