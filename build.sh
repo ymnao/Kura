@@ -6,7 +6,10 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 CONFIG="${1:-release}"
-APP="Kura.app"
+# .app はリポジトリ直下ではなく隠しディレクトリ (.build) 内に組み立てる。
+# 可視ディレクトリに置くと Spotlight がインデックスし、Alfred 等のランチャーに
+# /Applications/Kura.app と二重に表示されてしまうため。
+APP=".build/Kura.app"
 BUNDLE_ID="io.github.ymnao.kura"
 APP_EXEC="$ROOT/$APP/Contents/MacOS/Kura"
 
