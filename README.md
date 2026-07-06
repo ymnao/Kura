@@ -28,6 +28,21 @@ Kura は**画面録画権限を一切使わず、アクセシビリティ権限�
 
 ## インストール
 
+### Homebrew（推奨）
+
+```bash
+brew install --cask ymnao/tap/kura
+```
+
+ダウンロードした dmg の SHA-256 検証と quarantine 属性の削除（後述の `xattr` 手順）まで自動で行われるため、そのまま `/Applications/Kura.app` を開けます。初回起動時にアクセシビリティ権限のプロンプトが出るので許可してください。
+
+- アップデート: `brew upgrade --cask kura`
+- アンインストール: `brew uninstall --cask kura`（設定ファイルも消す場合は `brew uninstall --zap --cask kura`）
+
+Cask の定義は [ymnao/homebrew-tap](https://github.com/ymnao/homebrew-tap) にあります。
+
+### 手動（dmg）
+
 1. [Releases](https://github.com/ymnao/Kura/releases) ページから最新版の `Kura.dmg` と `Kura.dmg.sha256` をダウンロード
 2. ダウンロードした dmg が改ざんされていないか検証する（推奨）:
 
