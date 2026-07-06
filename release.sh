@@ -10,7 +10,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-APP="Kura.app"
+# build.sh の出力先 (Spotlight 非インデックスの隠しディレクトリ)。
+# dmg 内でのアイテム名は APP_NAME (Kura.app) — staging へのコピーで basename になる
+APP=".build/Kura.app"
+APP_NAME="Kura.app"
 DMG="Kura.dmg"
 VOLNAME="Kura"
 BACKGROUND="$ROOT/Resources/dmg-background.png"
@@ -80,7 +83,7 @@ tell application "Finder"
         set arrangement of viewOptions to not arranged
         set icon size of viewOptions to $ICON_SIZE
         set background picture of viewOptions to file ".background:dmg-background.png"
-        set position of item "$APP" of container window to {140, 200}
+        set position of item "$APP_NAME" of container window to {140, 200}
         set position of item "Applications" of container window to {400, 200}
         -- close + open 二重で .DS_Store にレイアウトを確実に焼き込む (片方だけだと反映漏れあり、典型的な dmg 作成パターン)
         close

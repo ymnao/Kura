@@ -9,7 +9,7 @@
 
 ```bash
 swift build           # debug
-./build.sh            # release + .app バンドル
+./build.sh            # release + .app バンドル (.build/Kura.app に出力)
 swift run             # 直接実行（.app を介さない）
 ```
 

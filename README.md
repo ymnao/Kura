@@ -72,7 +72,7 @@ Cask の定義は [ymnao/homebrew-tap](https://github.com/ymnao/homebrew-tap) �
 ```bash
 git clone https://github.com/ymnao/Kura.git
 cd Kura
-./build.sh && open Kura.app
+./build.sh && open .build/Kura.app
 ```
 
 詳しいビルド手順 (`swift build` / `swift run`)、停止方法、開発フローは [CONTRIBUTING.md](CONTRIBUTING.md) を参照。
