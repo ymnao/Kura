@@ -75,14 +75,24 @@ Sources/Kura/
 代わりに Hidden Bar と同じ **2 NSStatusItem 方式** を採用:
 
 - **蔵本体** (`statusItem`): 通常 `variableLength`、常に右端側に表示。SF Symbol（展開中: 素のシンボル／折りたたみ中: `.fill` バリアント）で fold 状態を視覚化（`updateStatusIcon()` で差し替え。template image なのでメニューバー色に追従）。具体的なシンボルは `PreferencesStore.symbol` から読み出し（default `archivebox`、v0.7 環境設定 UI から `tray` / `shippingbox` / `square.stack` / `bubbles.and.sparkles`（カグラバチで蔵に物を出し入れする際の泡エフェクトモチーフ）に変更可能）
-- **セパレータ** (`separatorItem`): 通常 `length=8`（薄い縦線アイコン）。折りたたみ時 `length=max(500, min(screenWidth, 10000))` で膨張、左隣のアイコンを押し出す（画面幅相当で十分。`screenWidth*2` だと OS のメニューバー再レイアウトが重い）
+- **セパレータ** (`separatorItem`) と **2 本目のセパレータ** (`extenderItem`): どちらも通常 `length=6`（薄い縦線アイコン。length 0 では画像が描かれないため画像幅に合わせる）。折りたたみ時に 2 本とも膨張、左隣のアイコンを押し出す。2 本は左右どちらの順で隣接してもよい
+
+2 本目を隣接中だけ透明 (`length=0`) にする案は不採用。展開直後の再レイアウト途中や ⌘+ドラッグ中の frame で隣接判定が揺れ、length の切り替えが周りのアイコンを動かして点滅した (2026-11-26 実機)。見た目を固定すれば隣接判定は「折りたたむ」の可否にしか使わず、frame 変化を監視する必要もない。
+
+折りたたみ時は 2 本とも `length = floor(画面幅/2) − 16 − 40` に揃える。画面幅は separator の window が今いる画面のもの。
+
+**1 本で画面幅ぶん伸ばさない理由**: macOS 27 は window 幅 (length + 16pt) が画面幅の半分に届いた status item をレイアウトから外し、その item は何も押し出さなくなる。macOS 27.2.1・3008pt 画面で window 1496pt は配置、1516pt は除外 (2026-11-26 実測、測ったのはこの 1 画面)。従来の `length=画面幅` は常に除外され、「折りたたむとセパレータだけ消えてアイコンは残る」症状になっていた。半分未満の 2 本なら合計でほぼ画面幅を押し出せ、押し出した先であふれたアイコンはシステムが隠す (1000pt × 2 本で左側の item が非表示になるのを同日に確認)。上限は古い OS でも害がないため OS 分岐はしない (macOS 26 以前は未検証)。
+
+**2 本目を常駐させる理由**: 折りたたみ時だけ作る/再表示する方式は、item が separator の隣に来る保証がない (同日実測: `isVisible` で再表示した item は元の位置ではなく列の左端に戻り、`NSStatusItem Preferred Position` を書いてから作っても指定位置に出なかった)。
+
+status item はアクティブな画面のメニューバーへ移るため、separator / extender の window の `didChangeScreenNotification` と `didChangeScreenParametersNotification` で折りたたみ長を付け直す。
 
 ```
-展開:  [Alfred][｜][蔵]            ← セパレータ length=8
-折畳:                  [蔵]        ← セパレータ length≒screenWidth、その左は画面外
+展開:  [Alfred][｜][｜][蔵]        ← 縦線 2 本 (length=6)
+折畳:                     [蔵]     ← 2 本とも 画面幅/2 弱、その左はあふれて非表示
 ```
 
-両 NSStatusItem は `autosaveName`（`kura.main` / `kura.separator`）で位置を永続化。初回起動時はユーザーが ⌘+ドラッグで「セパレータを蔵の左」に並べ替える必要がある。
+3 つの NSStatusItem は `autosaveName`（`kura.main` / `kura.separator` / `kura.extender`）で位置を永続化。初回起動時はユーザーが ⌘+ドラッグで「セパレータ 2 本を隣同士にして蔵の左」に並べ替える必要がある。
 
 `isVisible = true` を起動時に呼び、ユーザーが ⌘+ドラッグでメニューバーから外した場合の自動復元も入れる。
 
@@ -93,7 +103,7 @@ Sources/Kura/
 - 左クリック → ポップオーバー（蔵対象アプリのメニュー項目表示）
 - 右クリック → メニュー（「折りたたむ／展開する」「環境設定…（⌘,）」「Kura を終了（⌘Q）」）
 
-セパレータが蔵の右にある配置では「折りたたむ」をグレーアウト（`isEnabled = false`）し、ツールチップで「セパレータを蔵の左に ⌘+ドラッグしてから使ってください」と案内する。
+セパレータ 2 本のどちらかが蔵の右にある、または 2 本が隣接していない配置では「折りたたむ」をグレーアウト（`isEnabled = false`）し、ツールチップで「縦線 2 本を隣同士にして、蔵の左に ⌘+ドラッグしてから使ってください」と案内する。
 
 折りたたみ状態は `separatorItem.length` で表現するため UserDefaults 永続化は不要。
 
