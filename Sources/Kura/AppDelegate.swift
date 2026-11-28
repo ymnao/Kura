@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     private var statusItem: NSStatusItem!
     /// セパレータ（折りたたみ時に length 膨張、蔵の左に置かれる前提）
     private var separatorItem: NSStatusItem!
+    /// 押し出しを分担する 2 本目のセパレータ（separatorItem の隣に置かれる前提）
+    private var extenderItem: NSStatusItem!
     private var popover: NSPopover!
     /// グローバルホットキー（デフォルト ⌃⌥⌘K で折りたたみ／展開トグル、環境設定で変更可）。
     /// アプリ寿命と同じライフタイムで保持し、プロセス終了時に OS が Carbon ホットキーを自動解除する。
@@ -71,13 +73,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     /// 壊れない、というのが手動制御を選んだ理由）。
     private var outsideClickMonitor: Any?
 
-    private static let expandedSeparatorLength: CGFloat = 8
-    /// 折りたたみ length は「現在繋がっている全画面の最大幅」で十分。
-    /// 画面幅 × 2 を試したが macOS のメニューバー再レイアウトが重く感じる原因になっていた。
-    /// 単一画面で 1710 → 半分に短縮、ノッチを跨ぐ場合も論理長さは画面幅で覆える。
-    private static var collapsedSeparatorLength: CGFloat {
-        let screenWidth = NSScreen.screens.map { $0.frame.width }.max() ?? 1728
-        return max(500, min(screenWidth, 10_000))
+    /// 縦線画像の幅。length 0 では画像が描かれなかった (macOS 27.2.1 で 2026-11-26 目視) ので、これより短くしない。
+    private static let expandedSeparatorLength: CGFloat = 6
+    /// status item の window は length + 16pt になる (macOS 27.2.1 で 2026-11-26 実測、length 8 → 24 / 100 → 116)。
+    private static let statusItemChrome: CGFloat = 16
+    private static let collapseMargin: CGFloat = 40
+
+    /// 1 本で画面幅ぶん伸ばさないのは、macOS 27 が window 幅が画面幅の半分に届いた status item を
+    /// レイアウトから外し、何も押し出さなくなるため (macOS 27.2.1、3008pt 画面で window 1496pt は配置・
+    /// 1516pt は除外、2026-11-26 実測。測ったのはこの 1 画面のみ)。
+    /// 半分未満の 2 本で分担し、合計でほぼ画面幅を押し出す。画面は separator が今いる画面を使う
+    /// (status item はアクティブな画面のメニューバーへ移る)。
+    private var collapsedLengthPerItem: CGFloat {
+        let width = separatorItem.button?.window?.screen?.frame.width
+            ?? NSScreen.main?.frame.width
+            ?? 1728
+        return max(200, (width / 2).rounded(.down) - Self.statusItemChrome - Self.collapseMargin)
     }
 
     var isFolded: Bool {
@@ -94,14 +105,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     /// FoldController 実装。cache 不完全な項目クリック時の選択的自動展開で使われる。
     func expandIfFolded() {
         if isFolded {
-            setSeparatorLength(Self.expandedSeparatorLength)
+            setFolded(false)
         }
     }
 
-    /// 折りたたみ length 変更の単一 entry point。`separatorItem.length` 変更と蔵アイコン更新の
+    /// 折りたたみ length 変更の単一 entry point。2 本の length 変更と蔵アイコン更新の
     /// 不変条件 (length が変わったら fold 状態判定が変わるので icon も追従) を 1 箇所に集約する。
-    private func setSeparatorLength(_ length: CGFloat) {
+    private func setFolded(_ folded: Bool) {
+        let length = folded ? collapsedLengthPerItem : Self.expandedSeparatorLength
         separatorItem.length = length
+        extenderItem.length = length
         updateStatusIcon()
     }
 
@@ -110,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         pendingFoldOnLaunch = PreferencesStore.foldOnLaunch
         rebuildIconCache()
         setupStatusItem()
-        setupSeparatorItem()
+        setupSeparatorItems()
         // 蔵アイコンの初期描画は両 setup 完了後に呼ぶ。
         // `updateStatusIcon` は `isFolded` → `separatorItem.length` を参照するため、
         // `setupStatusItem` 内で呼ぶと separatorItem (IUO) がまだ nil でクラッシュする。
@@ -177,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         button.action = #selector(statusItemClicked(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         // image / imagePosition は updateStatusIcon() が責任を持つ。
-        // updateStatusIcon() 自体は applicationDidFinishLaunching で setupSeparatorItem 後に呼ぶ。
+        // updateStatusIcon() 自体は applicationDidFinishLaunching で setupSeparatorItems 後に呼ぶ。
     }
 
     /// 蔵アイコン用 SF Symbol を現在の `PreferencesStore.symbol` から build して cache に積む。
@@ -264,22 +277,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     private func consumeFoldOnLaunchIfNeeded() {
         guard pendingFoldOnLaunch else { return }
         pendingFoldOnLaunch = false
-        guard !isFolded, isSeparatorOnLeftOfMain else {
-            Log.fold.info("foldOnLaunch skipped (folded=\(self.isFolded) leftOfMain=\(self.isSeparatorOnLeftOfMain))")
+        guard !isFolded, isFoldLayoutReady else {
+            Log.fold.info("foldOnLaunch skipped (folded=\(self.isFolded) layoutReady=\(self.isFoldLayoutReady))")
             return
         }
         performToggleFold(silent: true)
     }
 
-    private func setupSeparatorItem() {
-        separatorItem = NSStatusBar.system.statusItem(withLength: Self.expandedSeparatorLength)
-        separatorItem.autosaveName = "kura.separator"
-        separatorItem.isVisible = true
-        if let button = separatorItem.button {
+    /// 2 本目 (`kura.extender`) は、新しく作った item も isVisible で再表示した item も separator の隣に来る保証がない
+    /// (macOS 27.2.1 で 2026-11-26 実測: 再表示した item は元の位置ではなく列の左端に戻り、
+    /// Preferred Position を書いてから作っても指定位置に出なかった) ため、折りたたみ時だけ作るのではなく常駐させ、
+    /// 隣へはユーザーに ⌘+ドラッグで並べてもらう。
+    private func setupSeparatorItems() {
+        separatorItem = makeSeparatorItem(autosaveName: "kura.separator")
+        extenderItem = makeSeparatorItem(autosaveName: "kura.extender")
+        for window in [separatorItem.button?.window, extenderItem.button?.window].compactMap({ $0 }) {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(handleScreenParametersChanged), name: NSWindow.didChangeScreenNotification, object: window
+            )
+        }
+    }
+
+    private func makeSeparatorItem(autosaveName: String) -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: Self.expandedSeparatorLength)
+        item.autosaveName = autosaveName
+        item.isVisible = true
+        if let button = item.button {
             button.image = Self.separatorImage
             button.imagePosition = .imageOnly
             button.title = ""
         }
+        return item
     }
 
     private static let separatorImage: NSImage = {
@@ -294,17 +322,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         return image
     }()
 
-    private var isSeparatorOnLeftOfMain: Bool {
-        guard let mainX = statusItem.button?.window?.frame.minX,
-              let sepX = separatorItem.button?.window?.frame.minX else {
+    private var isExtenderAdjacent: Bool {
+        guard let sep = separatorItem.button?.window,
+              let ext = extenderItem.button?.window,
+              sep.screen == ext.screen else {
             return false
         }
-        return sepX < mainX
+        let tolerance: CGFloat = 1
+        return abs(ext.frame.maxX - sep.frame.minX) <= tolerance
+            || abs(sep.frame.maxX - ext.frame.minX) <= tolerance
+    }
+
+    /// 2 本とも蔵の左にあり、互いに隣接していれば折りたためる (2 本の左右は問わない)。
+    private var isFoldLayoutReady: Bool {
+        guard let mainX = statusItem.button?.window?.frame.minX,
+              let sepX = separatorItem.button?.window?.frame.minX,
+              let extX = extenderItem.button?.window?.frame.minX else {
+            return false
+        }
+        return sepX < mainX && extX < mainX && isExtenderAdjacent
     }
 
     @objc private func handleScreenParametersChanged() {
         if isFolded {
-            setSeparatorLength(Self.collapsedSeparatorLength)
+            setFolded(true)
         }
     }
 
@@ -664,9 +705,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
         let foldTitle = isFolded ? "展開する" : "折りたたむ"
         let foldItem = NSMenuItem(title: foldTitle, action: #selector(toggleFold(_:)), keyEquivalent: "")
         foldItem.target = self
-        if !isFolded && !isSeparatorOnLeftOfMain {
+        if !isFolded && !isFoldLayoutReady {
             foldItem.isEnabled = false
-            foldItem.toolTip = "セパレータを蔵の左に ⌘+ドラッグしてから使ってください"
+            foldItem.toolTip = "縦線 2 本を隣同士にして、蔵の左に ⌘+ドラッグしてから使ってください"
         }
         menu.addItem(foldItem)
 
@@ -700,10 +741,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     /// (ユーザー操作起点ではないため、起動直後に modal alert を出すと UX 不快)。
     private func performToggleFold(silent: Bool) {
         if isFolded {
-            setSeparatorLength(Self.expandedSeparatorLength)
+            setFolded(false)
             return
         }
-        guard isSeparatorOnLeftOfMain else { return }
+        guard isFoldLayoutReady else { return }
         guard !isCommittingFold else { return }  // 二重起動防止
         // 初回起動直後・権限直後でまだ一度も scan が走っていなければ、ここで kick してから待つ。
         // （warmup scan を待たずに「折りたたむ」を選んだケースで alert を回避する）
@@ -783,8 +824,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, FoldController, NSPopo
     }
 
     private func commitFold() {
-        setSeparatorLength(Self.collapsedSeparatorLength)
-        Log.fold.info("commitFold sepLen=\(self.separatorItem.length) lastScanResult=\(self.lastScanResult.count)")
+        setFolded(true)
+        Log.fold.info("commitFold lenPerItem=\(self.separatorItem.length) lastScanResult=\(self.lastScanResult.count)")
     }
 
     @objc private func showPreferences(_ sender: Any?) {
