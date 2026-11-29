@@ -4,11 +4,11 @@
 書式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に準拠し、
 バージョン番号は [Semantic Versioning](https://semver.org/lang/ja/) を採用しています。
 
-## [Unreleased]
+## [1.1.1] - 2026-11-29
 
 ### 修正
 
-- macOS 27 で折りたたんでもアイコンが隠れず、セパレータだけが消える問題を修正。macOS 27 は画面幅の半分以上に伸ばした項目をメニューバーから外すため、セパレータを 2 本にして押し出しを分担する方式に変更。アップデート後、アイコン列に出る 2 本目の縦線を ⌘+ドラッグで既存のセパレータの隣に並べる必要がある (macOS 26 以前での動作は未検証)
+- macOS 27 で折りたたんでもアイコンが隠れず、セパレータだけが消える問題を修正。macOS 27 は画面幅の半分以上に伸ばした項目をメニューバーから外すため、セパレータを 2 本にして押し出しを分担する方式に変更。アップデート後、アイコン列に出る 2 本目の縦線を ⌘+ドラッグで既存のセパレータの隣に並べる必要がある (macOS 26 以前での動作は未検証) (#51)
 
 ## [1.1.0] - 2026-07-06
 
@@ -57,5 +57,6 @@
 
 - macOS 14 (Sonoma) 以降
 
+[1.1.1]: https://github.com/ymnao/Kura/releases/tag/v1.1.1
 [1.1.0]: https://github.com/ymnao/Kura/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ymnao/Kura/releases/tag/v1.0.0
